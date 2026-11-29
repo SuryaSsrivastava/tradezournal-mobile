@@ -255,6 +255,7 @@ export const api = {
     request<{ ok: boolean; stop: number; previous: number | null; symbol: string; followers: number }>(`/accounts/${accountId}/positions/${encodeURIComponent(positionId)}/stop`, { method: "POST", body: JSON.stringify(b) }),
   setAutoProtect: (accountId: number, b: AutoProtect) => request<{ auto_protect: AutoProtect }>(`/accounts/${accountId}/auto-protect`, { method: "PUT", body: JSON.stringify(b) }),
   /** Read an account's new trades from MetaTrader now. `auto` is the app doing it by itself on opening the account: the same sync, without the "your trades are in" notice. */
+  updateAccountPassword: (id: number, password: string) => request<unknown>(`/accounts/${id}/password`, { method: "PUT", body: JSON.stringify({ password }) }),
   syncAccount: (id: number, auto = false) => request<{ added: number; error: string | null; connecting?: boolean; skipped?: boolean }>(`/accounts/${id}/sync?auto=${auto}`, { method: "POST" }),
   accountLive: (id: number) => request<LiveView>(`/accounts/${id}/live`),
   copyOverview: () => request<CopyOverview>("/admin/copy"),

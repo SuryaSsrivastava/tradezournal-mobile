@@ -31,7 +31,7 @@ export default function EditAccount() {
   const [trailing, setTrailing] = useState(false)
   const [target, setTarget] = useState("")
   const [days, setDays] = useState("")
-  const [busy, setBusy] = useState<"save" | "pause" | "delete" | "sync" | null>(null)
+  const [busy, setBusy] = useState<"save" | "pause" | "delete" | "sync" | "password" | null>(null)
   const [syncNote, setSyncNote] = useState<string | null>(null)
   const autoDone = useRef<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -80,6 +80,22 @@ export default function EditAccount() {
     }
   }
   const canSync = !!a && isMt5(a) && a.status !== "paused"
+  // a new password after the broker or prop firm changed it: the account, its trades and its copy links stay
+  const [pwOpen, setPwOpen] = useState(false)
+  const [pw, setPw] = useState("")
+  const savePassword = async () => {
+    if (!pw) return
+    setBusy("password"); setError(null)
+    try {
+      await api.updateAccountPassword(Number(id), pw)
+      success(); setPw(""); setPwOpen(false); setSyncNote("Connecting again with the new password. This takes a minute or so.")
+      await accounts.refresh()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not save the password.")
+    } finally {
+      setBusy(null)
+    }
+  }
   useEffect(() => {  // opening the account brings its new trades in, once
     if (canSync && autoDone.current !== id) { autoDone.current = id; void sync(true) }
   }, [canSync, id]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -120,6 +136,20 @@ export default function EditAccount() {
           <Label>{a.kind === "manual" ? "Manual journal account" : "MetaTrader account"}</Label>
           {a.kind !== "manual" ? <Muted style={{ marginBottom: 6 }}>{[a.hint ? `Account ${a.hint}` : "", a.server ?? "", a.status === "active" ? "connected" : a.status].filter(Boolean).join(" · ")}{a.last_sync_at ? ` · synced ${new Date(a.last_sync_at).toLocaleString()}` : ""}</Muted> : <Muted style={{ marginBottom: 6 }}>{mine} trade{mine === 1 ? "" : "s"} in this account.</Muted>}
           {a.status === "error" && a.last_error ? <ErrorNote>{a.last_error}</ErrorNote> : null}
+          {isMt5(a) ? (pwOpen ? (
+            <View style={{ marginBottom: 12 }}>
+              <Field label="New password" value={pw} onChangeText={setPw} secureTextEntry autoCapitalize="none" autoCorrect={false} textContentType="password" autoFocus />
+              <Muted style={{ marginTop: -6, marginBottom: 10 }}>Use the master (trading) password if this account copies trades or moves stops; the investor password is enough for reading only.</Muted>
+              <Row style={{ gap: 10 }}>
+                <View style={{ flex: 1 }}><Button onPress={() => void savePassword()} busy={busy === "password"} disabled={!pw || busy !== null}>Save and reconnect</Button></View>
+                <View style={{ flex: 1 }}><Button tone="ghost" onPress={() => { setPwOpen(false); setPw("") }} disabled={busy !== null}>Cancel</Button></View>
+              </Row>
+            </View>
+          ) : (
+            <View style={{ marginBottom: 12 }}>
+              <Button tone="ghost" onPress={() => setPwOpen(true)} disabled={busy !== null}>{a.status === "error" && /authori|password|login/i.test(a.last_error || "") ? "The broker refused the login: enter the new password" : "Change password"}</Button>
+            </View>
+          )) : null}
           {canSync ? (
             <View style={{ marginBottom: 12 }}>
               <Button tone="ghost" onPress={() => void sync(false)} busy={busy === "sync"} disabled={busy !== null}>Sync now</Button>
