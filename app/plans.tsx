@@ -195,7 +195,6 @@ export default function Plans() {
                     <Feature on text={n(p.forward_tests, "forward test", "forward tests")} />
                     <Feature on text={n(p.strategies, "saved strategy", "saved strategies")} />
                     <Feature on text={`${n(p.ai_requests, credits ? "AI credit" : "AI request", credits ? "AI credits" : "AI requests")} a month`} />
-                    <Feature on={p.coach_reviews === null || (p.coach_reviews ?? 0) > 0} text={`${n(p.coach_reviews, "AI coach review", "AI coach reviews")} a month`} />
                     <Feature on={p.premium_models} text="The best AI models" />
                     <Feature on text={`${p.support} support`} />
                   </View>
