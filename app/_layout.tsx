@@ -113,6 +113,8 @@ function Gate() {
       <Stack.Screen name="copy" options={{ title: "Copy trading" }} />
       <Stack.Screen name="forward-tests" options={{ title: "Forward tests" }} />
       <Stack.Screen name="insights" options={{ title: "Trading insights" }} />
+      <Stack.Screen name="agents" options={{ title: "AI agent" }} />
+      <Stack.Screen name="agent/[id]" options={{ title: "Ask the agent" }} />
       <Stack.Screen name="price-alerts" options={{ title: "Price alerts" }} />
       <Stack.Screen name="share" options={{ title: "Add to a trade", presentation: "modal", animation: "slide_from_bottom" }} />
       <Stack.Screen name="addons" options={{ title: "Add-on packs" }} />

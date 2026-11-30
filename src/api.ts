@@ -60,9 +60,14 @@ export type JournalTrade = {
   after_best_usd?: number | null; after_worst_usd?: number | null; after_best?: number | null; after_worst?: number | null
   hold_1h_usd?: number | null; hold_4h_usd?: number | null; hold_24h_usd?: number | null
   exit_reason?: "sl" | "tp" | "stopout" | "manual" | null; path_source?: string | null
+  /** The pre-trade checklist for this trade: the lines ticked and the ones not. */
+  checks?: TradeChecks | null
 }
-export type NewTrade = { symbol: string; side: "Long" | "Short"; entry: number; exit: number; qty: number; risk: number; setup?: string; rating?: number; note?: string; emotions?: string[]; tags?: string[]; followed_plan?: boolean | null }
-export type TradeEdit = { note?: string; rating?: number; setup?: string; emotions?: string[]; tags?: string[]; followed_plan?: boolean | null }
+export type TradeChecks = { done: string[]; skipped: string[] }
+/** What "Journal by voice" wrote into a trade. */
+export type VoiceAdded = { note: string | null; tags: string[]; emotions: string[]; followed_plan: boolean | null; checklist_done: string[]; checklist_skipped: string[] }
+export type NewTrade = { symbol: string; side: "Long" | "Short"; entry: number; exit: number; qty: number; risk: number; setup?: string; rating?: number; note?: string; emotions?: string[]; tags?: string[]; followed_plan?: boolean | null; checks?: TradeChecks | null }
+export type TradeEdit = { note?: string; rating?: number; setup?: string; emotions?: string[]; tags?: string[]; followed_plan?: boolean | null; checks?: TradeChecks | null }
 export type CopyEngine = { id: number; state: string; detail: string; master_open: number; copies: number; last_cycle_at: string }
 export type CopyLink = { id: number; master_id: number; master: string; follower_id: number; follower: string; enabled: boolean; mode: "multiplier" | "fixed" | "balance" | "risk_pct"; value: number; max_lot: number; copy_sltp: boolean; symbol_map: Record<string, string>; max_age_seconds: number; max_slip_points: number; max_open: number; max_dd_pct: number; direction: "" | "both" | "buy" | "sell"; reverse: boolean; days: number[]; from_minute: number; to_minute: number; max_spread_points: number; symbols_allow: string[]; symbols_block: string[]; copy_pending: boolean; max_daily_loss_pct: number; max_total_loss_pct: number; on_limit: "" | "pause" | "close"; reset_hour: number; engine: CopyEngine | null; sync?: { ok: boolean; problems: string[] } }
 export type CopyEvent = { id: number; link_id: number; at: string; action: string; symbol: string; side: string; master_ticket: number; volume: number; status: string; detail: string }
@@ -143,7 +148,10 @@ export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message) }
 }
 
-async function request<T>(path: string, init: RequestInit = {}, auth = true): Promise<T> {
+/** The headers every request carries (the app, this phone's id and the sign-in), for a request made outside `request` (a stream). */
+export const baseHeaders = async (): Promise<Record<string, string>> => ({ "x-tz-Client": "mobile", "x-tz-Install": await installId(), ...authHeader() })
+
+export async function request<T>(path: string, init: RequestInit = {}, auth = true): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json", "x-tz-Client": "mobile", "x-tz-Install": await installId(), ...(init.headers as Record<string, string> | undefined) }
   if (init.body) headers["Content-Type"] = "application/json"
   if (auth && token) headers.Authorization = `Bearer ${token}`
@@ -289,6 +297,8 @@ export const api = {
   addJournalTrade: (b: NewTrade) => request<JournalTrade>("/journal/trades", { method: "POST", body: JSON.stringify(b) }),
   editJournalTrade: (id: number, b: TradeEdit) => request<JournalTrade>(`/journal/trades/${id}`, { method: "PATCH", body: JSON.stringify(b) }),
   addTradeShot: (id: number, b: { image: string; thumb: string; caption: string }) => request<ManualShot>(`/journal/trades/${id}/shots`, { method: "POST", body: JSON.stringify(b) }),
+  /** Journal by voice: what the member said goes into this trade's note, tags, feelings, plan answer and checklist. */
+  voiceJournal: (id: number, text: string) => request<{ added: VoiceAdded; trade: JournalTrade }>(`/journal/trades/${id}/voice`, { method: "POST", body: JSON.stringify({ text }) }),
   deleteJournalTrade: (id: number) => request<void>(`/journal/trades/${id}`, { method: "DELETE" }),
   screen: (market: Market, spec: ScreenSpec, offset = 0, page = 50) => request<ScreenResult>("/screener/query", { method: "POST", body: JSON.stringify({ market, spec, offset, page }) }),
   screenChat: (market: Market, message: string, history: { role: "user" | "assistant"; text: string }[], model?: string | null) =>

@@ -443,7 +443,7 @@ function LanguageSheet({ open, selected, onPick, onClose }: { open: boolean; sel
   )
 }
 
-/** The models the member may ask with: the same list as the website, with what each costs in AI requests; premium ones are greyed out on a plan without them. */
+/** The models the member may ask with: the same list as the website, with what each costs in AI credits; premium ones are greyed out on a plan without them. */
 function ModelSheet({ open, models, selected, onPick, onClose }: { open: boolean; models: LlmModel[]; selected?: string; onPick: (id: string) => void; onClose: () => void }) {
   const t = useT()
   return (

@@ -12,11 +12,11 @@ import { colors } from "../src/theme"
 import { Button, Card, ErrorNote, Label, Loading, Muted, Row, Screen } from "../src/ui"
 import { usePrivacy } from "../src/privacy"
 
-const KEYS: [keyof AddonPack, string, string][] = [["ai_requests", "AI requests", "AI request"], ["explanations", "Trade explanations", "Trade explanation"], ["connected_accounts", "Connected accounts", "Connected account"]]
+const KEYS: [keyof AddonPack, string, string][] = [["ai_requests", "AI credits", "AI credit"], ["explanations", "Trade explanations", "Trade explanation"], ["connected_accounts", "Connected accounts", "Connected account"]]
 const HELD: [string, string][] = [...KEYS.map(([k, name]) => [k as string, name] as [string, string]), ["strategies", "Saved strategies"]]  // every kind of credit a member can hold
 const date = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" }) : "")
 
-/** Extra AI requests, explanations and accounts on top of the plan, bought once. Pro and Elite members only; they last as long as the plan does and are used after the plan's own allowance. */
+/** Extra AI credits, explanations and accounts on top of the plan, bought once. Pro and Elite members only; they last as long as the plan does and are used after the plan's own allowance. */
 export default function Addons() {
   usePrivacy()  // draws this screen again when amounts are hidden or shown, so no screen has to be rebuilt
   const router = useRouter()
@@ -73,8 +73,7 @@ export default function Addons() {
   // how many are left comes from the plan usage (the same numbers the website shows); when each runs out comes from the credits call, which an older server may not have yet
   const left = (k: string) => usage.data?.credits?.[k] ?? credits.data?.credits[k]?.left ?? 0
   const have = HELD.filter(([k]) => left(k) > 0)
-  const aiCredits = usage.data?.ai_metering === "credits"  // the plan's AI is counted in credits, so a pack's AI is too
-  const nameOf = (k: string, many: string, one?: string) => (aiCredits && k === "ai_requests" ? (one ? "AI credit" : "AI credits") : (one ?? many))
+  const nameOf = (k: string, many: string, one?: string) => (one ?? many)
 
   return (
     <Screen padTop={false} refreshing={list.refreshing} onRefresh={() => { void list.refresh(); void credits.refresh(); void usage.refresh() }}>

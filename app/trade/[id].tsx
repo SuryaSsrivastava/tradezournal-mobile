@@ -1,18 +1,22 @@
 import { useLocalSearchParams, useRouter } from "expo-router"
 import { useEffect, useState } from "react"
 import { Alert, Text, View } from "react-native"
-import { api } from "../../src/api"
+import { api, type JournalTrade } from "../../src/api"
 import { enqueue, isOfflineError } from "../../src/outbox"
 import { showToast } from "../../src/toast"
-import { Stat } from "../../src/fx"
+import { Heading, Stat } from "../../src/fx"
 import { fullTime, money, price } from "../../src/format"
 import { useLoad } from "../../src/hooks"
 import { pnlOf, rOf, splitLabels } from "../../src/journal"
 import { ShareSheet, type CardData } from "../../src/sharecard"
 import { TradeShots } from "../../src/shots"
+import { colors } from "../../src/theme"
 import { Button, Card, ErrorNote, Field, Label, Loading, Muted, Pill, Row, Screen, Title, tone } from "../../src/ui"
 import { usePrivacy } from "../../src/privacy"
 import { TradePath } from "../../src/paths"
+import { rememberTradeSession, tradeSession } from "../../src/agent"
+import { ChecklistTicks, checksOf } from "../../src/checklist"
+import { VoiceJournal } from "../../src/voicejournal"
 
 export default function TradeDetail() {
   usePrivacy()  // draws this screen again when amounts are hidden or shown, so no screen has to be rebuilt
@@ -29,16 +33,36 @@ export default function TradeDetail() {
   const [busy, setBusy] = useState<"save" | "delete" | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [card, setCard] = useState<CardData | null>(null)
+  const rules = useLoad(() => api.rules(), { cache: "rules" })
+  const [done, setDone] = useState<string[]>([])
+  const [asking, setAsking] = useState(false)
 
+  const fill = (x: JournalTrade) => {
+    setNote(x.note); setSetup(x.setup); setEmotions(x.emotions.join(", ")); setTags(x.tags.join(", ")); setRating(x.rating); setPlan(x.followed_plan); setDone(x.checks?.done ?? [])
+  }
   useEffect(() => {
-    if (!t) return
-    setNote(t.note); setSetup(t.setup); setEmotions(t.emotions.join(", ")); setTags(t.tags.join(", ")); setRating(t.rating); setPlan(t.followed_plan)
+    if (t) fill(t)
   }, [t?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  // the checklist as it is now, plus any line this trade was ticked on before it changed (so saving never loses one)
+  const checklist = Array.from(new Set([...(rules.data?.checklist ?? []), ...(t?.checks?.done ?? [])]))
+
+  const askAgent = async () => {
+    if (!t) return
+    setAsking(true)
+    try {
+      const sid = await tradeSession(t.id)
+      router.push({ pathname: "/agent/[id]", params: { id: sid ? String(sid) : "new", q: `What went wrong in trade #${t.id}?`, trade: String(t.id) } } as never)
+    } catch {
+      void rememberTradeSession(t.id, null)
+    } finally {
+      setAsking(false)
+    }
+  }
 
   const save = async () => {
     setBusy("save"); setError(null)
     try {
-      const edit = { note: note.trim(), setup: setup.trim(), emotions: splitLabels(emotions), tags: splitLabels(tags), rating, followed_plan: plan }
+      const edit = { note: note.trim(), setup: setup.trim(), emotions: splitLabels(emotions), tags: splitLabels(tags), rating, followed_plan: plan, ...(checklist.length ? { checks: checksOf(checklist, done) } : {}) }
       try {
         await api.editJournalTrade(Number(id), edit)
       } catch (e) {
@@ -91,12 +115,26 @@ export default function TradeDetail() {
 
       <TradeShots tradeId={t.id} />
 
+      <Card>
+        <Heading icon="sparkles" color={colors.green}>Ask the AI agent</Heading>
+        <Muted style={{ marginBottom: 10, fontSize: 12.5, lineHeight: 17 }}>The agent looks at this trade, your plan and your journal, and says what went wrong and what to change.</Muted>
+        <Button tone="ghost" onPress={() => void askAgent()} busy={asking}>Ask the agent about this trade</Button>
+      </Card>
+
+      <VoiceJournal tradeId={t.id} onSaved={(x) => { fill(x); void all.reload() }} />
+
       <View style={{ marginTop: 16 }}>
         {error ? <View style={{ marginBottom: 12 }}><ErrorNote>{error}</ErrorNote></View> : null}
         <Field label="Setup" value={setup} onChangeText={setSetup} maxLength={64} />
         <Label>Rating</Label>
         <Row style={{ marginBottom: 12 }}>{[1, 2, 3, 4, 5].map((n) => <Pill key={n} active={rating === n} onPress={() => setRating(n)}>{String(n)}</Pill>)}</Row>
-        <Label>Followed your plan?</Label>
+        {checklist.length ? (
+          <>
+            <Label>Pre-trade checklist</Label>
+            <ChecklistTicks items={checklist} done={done} onChange={setDone} />
+          </>
+        ) : null}
+        <Label>Did you follow your plan?</Label>
         <Row style={{ marginBottom: 12 }}>{([["Yes", true], ["No", false], ["Not sure", null]] as const).map(([l, v]) => <Pill key={l} active={plan === v} onPress={() => setPlan(v)}>{l}</Pill>)}</Row>
         <Field label="Emotions (comma separated)" value={emotions} onChangeText={setEmotions} />
         <Field label="Tags (comma separated)" value={tags} onChangeText={setTags} />

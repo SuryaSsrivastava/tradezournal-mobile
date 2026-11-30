@@ -19,6 +19,7 @@ const GROUPS = (admin: boolean): Group[] => [
     { icon: "library", color: "#a78bfa", label: "Strategies", route: "/strategies", hint: "Saved strategies and backtest results" },
   ] },
   { title: "Know yourself", icon: "bulb", color: "#fbbf24", items: [
+    { icon: "sparkles", color: "#22d38a", label: "AI agent", route: "/agents", hint: "Ask about your trading and get answers from your own journal" },
     { icon: "bulb", color: "#fbbf24", label: "Trading insights", route: "/insights", hint: "What your journal says about your habits" },
   ] },
   { title: "Account", icon: "person-circle", color: "#60a5fa", items: [

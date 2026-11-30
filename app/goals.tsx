@@ -29,6 +29,8 @@ export default function GoalsScreen() {
   const [draft, setDraft] = useState<Draft>(toDraft(null))
   const [checklist, setChecklist] = useState<string[]>([])
   const [item, setItem] = useState("")
+  const [editing, setEditing] = useState<{ at: number; text: string } | null>(null)
+  const [savingList, setSavingList] = useState(false)
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null)
 
@@ -80,6 +82,34 @@ export default function GoalsScreen() {
     if (!checklist.includes(t)) setChecklist([...checklist, t])
     setItem(""); setNote(null)
   }
+  const move = (i: number, by: number) => {
+    const j = i + by
+    if (j < 0 || j >= checklist.length) return
+    const next = [...checklist];[next[i], next[j]] = [next[j], next[i]]
+    setChecklist(next)
+  }
+  const finishEdit = () => {
+    if (!editing) return
+    const t = editing.text.trim()
+    if (!t) setChecklist(checklist.filter((_, i) => i !== editing.at))
+    else if (!checklist.some((c, i) => c === t && i !== editing.at)) setChecklist(checklist.map((c, i) => (i === editing.at ? t : c)))
+    setEditing(null)
+  }
+  const listChanged = JSON.stringify(rules.data?.checklist ?? []) !== JSON.stringify(checklist)
+  // the checklist alone: the rest of the saved rules go back as they are
+  const saveChecklist = async () => {
+    if (!rules.data) return
+    setSavingList(true); setNote(null)
+    try {
+      await api.saveRules({ ...rules.data, checklist })
+      await rules.refresh()
+      setNote({ ok: true, text: "Checklist saved. It shows on every trade you log or open." })
+    } catch (e) {
+      setNote({ ok: false, text: e instanceof Error ? e.message : "Could not save the checklist." })
+    } finally {
+      setSavingList(false)
+    }
+  }
   const numField = (f: { key: keyof Goals; label: string; hint: string }) => (
     <Field key={f.key} label={f.label} value={draft[f.key]} onChangeText={(v) => setDraft((d) => ({ ...d, [f.key]: v }))} keyboardType="decimal-pad" placeholder="Off" />
   )
@@ -119,15 +149,24 @@ export default function GoalsScreen() {
               <Row style={{ marginBottom: 4 }}><Ionicons name="checkbox-outline" size={18} color={colors.amber} /><Text style={{ color: colors.text, fontSize: 15, fontWeight: "800", marginLeft: 8 }}>Pre-trade checklist</Text></Row>
               <Muted style={{ marginBottom: 10 }}>Up to 8 things to check before every trade, such as "Stop loss set" or "Checked the news".</Muted>
               {checklist.map((c, i) => (
-                <Row key={c} style={{ justifyContent: "space-between", paddingVertical: 8, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: `${colors.border}99` }}>
-                  <Text style={{ color: colors.text, fontSize: 14, flex: 1, paddingRight: 10 }}>{c}</Text>
-                  <Pressable onPress={() => setChecklist(checklist.filter((x) => x !== c))} hitSlop={10}><Ionicons name="close-circle" size={20} color={colors.muted} /></Pressable>
+                <Row key={`${i}-${c}`} style={{ justifyContent: "space-between", paddingVertical: 8, gap: 10, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: `${colors.border}99` }}>
+                  {editing?.at === i ? (
+                    <TextInput value={editing.text} onChangeText={(v) => setEditing({ at: i, text: v })} onSubmitEditing={finishEdit} onBlur={finishEdit} autoFocus maxLength={80} returnKeyType="done"
+                      style={{ flex: 1, color: colors.text, fontSize: 14, borderBottomWidth: 1, borderBottomColor: colors.green, paddingVertical: 4 }} />
+                  ) : (
+                    <Pressable onPress={() => setEditing({ at: i, text: c })} style={{ flex: 1 }} accessibilityHint="Tap to edit"><Text style={{ color: colors.text, fontSize: 14 }}>{c}</Text></Pressable>
+                  )}
+                  <Pressable onPress={() => move(i, -1)} disabled={i === 0} hitSlop={8} accessibilityLabel="Move up"><Ionicons name="chevron-up" size={18} color={i === 0 ? `${colors.muted}55` : colors.muted} /></Pressable>
+                  <Pressable onPress={() => move(i, 1)} disabled={i === checklist.length - 1} hitSlop={8} accessibilityLabel="Move down"><Ionicons name="chevron-down" size={18} color={i === checklist.length - 1 ? `${colors.muted}55` : colors.muted} /></Pressable>
+                  <Pressable onPress={() => { setEditing(null); setChecklist(checklist.filter((_, x) => x !== i)) }} hitSlop={10} accessibilityLabel="Remove"><Ionicons name="close-circle" size={20} color={colors.muted} /></Pressable>
                 </Row>
               ))}
               <Row style={{ gap: 8, marginTop: 10 }}>
                 <TextInput value={item} onChangeText={setItem} onSubmitEditing={add} returnKeyType="done" placeholder="Add an item" placeholderTextColor={colors.muted} maxLength={80} style={{ flex: 1, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingHorizontal: 14, paddingVertical: 11, color: colors.text, fontSize: 15 }} />
                 <Pressable onPress={add} style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: `${colors.green}22`, borderWidth: 1, borderColor: colors.green, alignItems: "center", justifyContent: "center" }}><Ionicons name="add" size={22} color={colors.green} /></Pressable>
               </Row>
+              <Muted style={{ marginTop: 8 }}>Tap a line to edit it. The arrows change the order.</Muted>
+              <View style={{ marginTop: 10 }}><Button tone="ghost" onPress={() => void saveChecklist()} busy={savingList} disabled={!listChanged || !!editing}>Save checklist</Button></View>
             </Card>
           ) : null}
 

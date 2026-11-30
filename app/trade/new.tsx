@@ -9,6 +9,8 @@ import { splitLabels } from "../../src/journal"
 import { Heading } from "../../src/fx"
 import { colors, radius } from "../../src/theme"
 import { Button, Card, ErrorNote, Field, Label, Row, Screen } from "../../src/ui"
+import { ChecklistTicks, checksOf } from "../../src/checklist"
+import { useLoad } from "../../src/hooks"
 
 export default function NewTrade() {
   const router = useRouter()
@@ -16,6 +18,9 @@ export default function NewTrade() {
   const [side, setSide] = useState<"Long" | "Short">("Long")
   const [rating, setRating] = useState(3)
   const [plan, setPlan] = useState<boolean | null>(null)
+  const rules = useLoad(() => api.rules(), { cache: "rules" })
+  const checklist = rules.data?.checklist ?? []
+  const [done, setDone] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const set = (k: keyof typeof f) => (v: string) => setF((x) => ({ ...x, [k]: v }))
@@ -27,7 +32,7 @@ export default function NewTrade() {
     if (![entry, exit, qty, risk].every((n) => n > 0)) return setError("Entry, exit, quantity and risk must each be a number above zero.")
     setBusy(true); setError(null)
     try {
-      const trade: NewTrade = { symbol: f.symbol, side, entry, exit, qty, risk, setup: f.setup.trim(), rating, note: f.note.trim(), emotions: splitLabels(f.emotions), tags: splitLabels(f.tags), followed_plan: plan }
+      const trade: NewTrade = { symbol: f.symbol, side, entry, exit, qty, risk, setup: f.setup.trim(), rating, note: f.note.trim(), emotions: splitLabels(f.emotions), tags: splitLabels(f.tags), followed_plan: plan, ...(checklist.length ? { checks: checksOf(checklist, done) } : {}) }
       try {
         await api.addJournalTrade(trade)
       } catch (e) {
@@ -85,7 +90,13 @@ export default function NewTrade() {
             <Pressable key={n} onPress={() => setRating(n)} hitSlop={6}><Ionicons name={n <= rating ? "star" : "star-outline"} size={30} color={n <= rating ? "#fbbf24" : colors.muted} /></Pressable>
           ))}
         </Row>
-        <Label>Followed your plan?</Label>
+        {checklist.length ? (
+          <>
+            <Label>Pre-trade checklist</Label>
+            <ChecklistTicks items={checklist} done={done} onChange={setDone} />
+          </>
+        ) : null}
+        <Label>Did you follow your plan?</Label>
         <View style={{ flexDirection: "row", gap: 8 }}>
           {([["Yes", true, "checkmark-circle", colors.green], ["No", false, "close-circle", colors.red], ["Not sure", null, "help-circle", colors.muted]] as const).map(([l, v, icon, c]) => {
             const on = plan === v
