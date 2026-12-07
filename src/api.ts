@@ -38,10 +38,10 @@ export type PropRules = { daily_loss_pct?: number; max_dd_pct?: number; trailing
 export const isMt5 = (a: { kind: string }) => a.kind === "mt5" || a.kind === "metaapi"
 
 export type NewAccount = { name: string; kind: "manual" | "mt5"; starting_balance: number; is_prop: boolean; is_demo?: boolean; rules?: PropRules; broker?: "mt5"; login?: string; mt_password?: string; server?: string; platform?: "mt4" | "mt5" }
-export type PlanInfo = { label: string; tagline: string; strategies: number | null; explanations: number | null; forward_tests: number | null; replay_sessions: number | null; ai_requests: number | null; connected_accounts: number | null; replay_screenshots: boolean; live_positions: boolean; premium_models: boolean; support: string }
+export type PlanInfo = { label: string; tagline: string; strategies: number | null; forward_tests: number | null; replay_sessions: number | null; ai_requests: number | null; connected_accounts: number | null; replay_screenshots: boolean; live_positions: boolean; premium_models: boolean; support: string }
 export type Pricing = { currency: "USD" | "INR"; tiers: Record<string, { monthly: number; yearly: number; list: number }>; offer: { label: string; ends_at: string | null } | null }
 export type SubscriptionInfo = { id: number; plan: string; period: "monthly" | "yearly"; currency: string; amount: number; status: string; next_charge_at: string | null; access_until: string | null; cancel_requested: boolean; failed_count: number; last_error: string; last_payment_at: string | null }
-export type AddonPack = { id: string; label: string; price: number; ai_requests: number; explanations: number; connected_accounts: number }
+export type AddonPack = { id: string; label: string; price: number; ai_requests: number; connected_accounts: number }
 export type AddonList = { currency: "USD" | "INR"; packs: AddonPack[]; valid_days: number; paid_only: boolean }
 export type CreditRow = { left: number; expires_at: string | null }
 export type PlanCoupon = { ok: boolean; error?: string; label?: string; code?: string; currency?: "USD" | "INR"; tiers?: Record<string, { monthly: number; yearly: number; billed_yearly: number }> }

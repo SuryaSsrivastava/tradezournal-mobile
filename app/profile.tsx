@@ -11,7 +11,7 @@ import { useLoad } from "../src/hooks"
 import { colors } from "../src/theme"
 import { Button, Card, ErrorNote, Field, Label, Loading, Muted, Row, Screen } from "../src/ui"
 
-const NAMES: Record<string, string> = { strategies: "Saved strategies", explanations: "Trade explanations", forward_tests: "Forward tests", replay_sessions: "Replay sessions", ai_requests: "AI credits", connected_accounts: "Connected accounts" }
+const NAMES: Record<string, string> = { strategies: "Saved strategies", forward_tests: "Forward tests", replay_sessions: "Replay sessions", ai_requests: "AI credits", connected_accounts: "Connected accounts" }
 const date = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" }) : "")
 const initials = (s: string) => s.split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("") || "?"
 type Note = { ok: boolean; text: string } | null
