@@ -13,7 +13,7 @@ import { TradeShots } from "../../src/shots"
 import { colors } from "../../src/theme"
 import { Button, Card, ErrorNote, Field, Label, Loading, Muted, Pill, Row, Screen, Title, tone } from "../../src/ui"
 import { usePrivacy } from "../../src/privacy"
-import { TradePath } from "../../src/paths"
+import { ExitReason } from "../../src/exit-reason"
 import { rememberTradeSession, tradeSession } from "../../src/agent"
 import { ChecklistTicks, checksOf } from "../../src/checklist"
 import { VoiceJournal } from "../../src/voicejournal"
@@ -111,7 +111,7 @@ export default function TradeDetail() {
         </View>
       </Card>
 
-      <TradePath t={t} />
+      <ExitReason t={t} />
 
       <TradeShots tradeId={t.id} />
 
