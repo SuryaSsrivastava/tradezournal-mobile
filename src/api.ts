@@ -1,4 +1,5 @@
 import * as Crypto from "expo-crypto"
+import * as Device from "expo-device"
 import * as Linking from "expo-linking"
 import * as SecureStore from "expo-secure-store"
 import * as WebBrowser from "expo-web-browser"
@@ -141,15 +142,18 @@ async function installId(): Promise<string> {
   return install
 }
 
+/** This phone's own name ("OnePlus 13"), so the account's device list and sign-in alerts say which phone it is. Plain ASCII only: a header cannot carry anything else. */
+const DEVICE_NAME = (Device.deviceName || Device.modelName || "").replace(/[^\x20-\x7e]/g, "").trim().slice(0, 60)
+
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message) }
 }
 
 /** The headers every request carries (the app, this phone's id and the sign-in), for a request made outside `request` (a stream). */
-export const baseHeaders = async (): Promise<Record<string, string>> => ({ "x-tz-Client": "mobile", "x-tz-Install": await installId(), ...authHeader() })
+export const baseHeaders = async (): Promise<Record<string, string>> => ({ "x-tz-Client": "mobile", "x-tz-Install": await installId(), ...(DEVICE_NAME ? { "x-tz-Device": DEVICE_NAME } : {}), ...authHeader() })
 
 export async function request<T>(path: string, init: RequestInit = {}, auth = true): Promise<T> {
-  const headers: Record<string, string> = { Accept: "application/json", "x-tz-Client": "mobile", "x-tz-Install": await installId(), ...(init.headers as Record<string, string> | undefined) }
+  const headers: Record<string, string> = { Accept: "application/json", "x-tz-Client": "mobile", "x-tz-Install": await installId(), ...(DEVICE_NAME ? { "x-tz-Device": DEVICE_NAME } : {}), ...(init.headers as Record<string, string> | undefined) }
   if (init.body) headers["Content-Type"] = "application/json"
   if (auth && token) headers.Authorization = `Bearer ${token}`
   let res: Response
