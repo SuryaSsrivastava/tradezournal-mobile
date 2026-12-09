@@ -9,7 +9,6 @@ import { api } from "../src/api"
 import { AuthProvider, useAuth } from "../src/auth"
 import { LockProvider } from "../src/lock"
 import { onLiveNotificationPress } from "../src/liveservice"
-import { stopLivePreview } from "../src/livepreview"
 import { enqueue, isOfflineError } from "../src/outbox"
 import { routeFor } from "../src/push"
 import { setShared, type SharedFile } from "../src/sharebox"
@@ -68,8 +67,6 @@ function Gate() {
     const open = (r: Notifications.NotificationResponse | null) => {
       const data = r?.notification.request.content.data as { link?: string; id?: number } | undefined
       if (!r) return
-      if (r.actionIdentifier === "hide") { void stopLivePreview(); return }  // the cross on the live-trades preview
-      if (r.actionIdentifier === "review") { router.push("/positions" as never); return }  // "Close trade…": the Live trades screen, where closing asks to confirm
       const trade = String(data?.link ?? "").match(/^\/trade\/(\d+)/)
       if (trade && (r.actionIdentifier.startsWith("feel:") || r.actionIdentifier === "note")) {  // a button on the "how did it feel?" notification
         const id = Number(trade[1])

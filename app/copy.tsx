@@ -1,10 +1,10 @@
 import { Ionicons } from "@expo/vector-icons"
-import { useState, type ComponentProps, type ReactNode } from "react"
+import { useEffect, useMemo, useState, type ComponentProps, type ReactNode } from "react"
 import { Alert, Pressable, ScrollView, Switch, Text, View } from "react-native"
 import { api, type CopyEvent, type CopyLink, type CopyOverview, type CopyPatch } from "../src/api"
 import { useAuth } from "../src/auth"
 import { Pulse } from "../src/fx"
-import { ago } from "../src/format"
+import { ago, clock } from "../src/format"
 import { useLoad } from "../src/hooks"
 import { LinkSettings, ModePick, Tags, flowLabel, modeOf } from "../src/copysettings"
 import { colors, radius } from "../src/theme"
@@ -26,13 +26,14 @@ const verb = (e: CopyEvent) => {
   return v[e.status === "sent" ? 0 : e.status === "planned" ? 1 : e.status === "skipped" ? 2 : 3]
 }
 const FILTERS = ["all", "sent", "planned", "skipped", "failed"] as const
+const PACE_RUNNING = 5000
+const PACE_IDLE = 30_000
 
 const dayKey = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
 const dayLabel = (iso: string) => {
   const diff = Math.round((dayKey(new Date()) - dayKey(new Date(iso))) / 86_400_000)
   return diff === 0 ? "Today" : diff === 1 ? "Yesterday" : new Date(iso).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })
 }
-const clock = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
 
 function stateOf(l: CopyLink, eng: Engine): { text: string; color: string; running: boolean } {
   if (!l.enabled) return { text: "Off", color: colors.muted, running: false }
@@ -151,7 +152,7 @@ function LinkCard({ l, eng, events, busy, patch, closeCopies, remove }: { l: Cop
         <Action icon="close-circle-outline" label="Close copies" disabled={busy} onPress={() => closeCopies(l)} />
         <Action icon="trash-outline" color={colors.red} disabled={busy} onPress={() => remove(l)} />
       </Row>
-      {history ? <LinkActivity id={l.id} /> : null}
+      {history ? <LinkActivity id={l.id} live={events} /> : null}
       {open ? <LinkSettings l={l} busy={busy} save={(b) => patch(l, b)} /> : null}
     </Card>
   )
@@ -208,13 +209,18 @@ function Timeline({ rows, routes }: { rows: CopyEvent[]; routes?: Map<number, st
   )
 }
 
-/** One link's own history, loaded when it is opened. */
-function LinkActivity({ id }: { id: number }) {
-  const ev = useLoad(() => api.copyEvents(id), { every: 5000 })
+/** One link's own history: loaded once when it is opened, then kept current from the screen's own activity list (`live`, this link's rows of it), so nothing more is asked for. */
+function LinkActivity({ id, live }: { id: number; live: CopyEvent[] }) {
+  const ev = useLoad(() => api.copyEvents(id))
+  const rows = useMemo(() => {
+    const by = new Map<number, CopyEvent>()
+    for (const e of [...(ev.data ?? []), ...live]) by.set(e.id, e)
+    return [...by.values()].sort((a, b) => b.id - a.id)
+  }, [ev.data, live])
   return (
     <View style={{ marginTop: 14, paddingTop: 14, borderTopWidth: 1, borderTopColor: colors.border }}>
       <Label>This link's activity</Label>
-      {!ev.loaded ? <Loading /> : ev.data && ev.data.length ? <Timeline rows={ev.data} /> : <Muted>Nothing yet. When the master opens, changes or closes a trade, this link records what it copied.</Muted>}
+      {!ev.loaded && !live.length ? <Loading /> : rows.length ? <Timeline rows={rows} /> : <Muted>Nothing yet. When the master opens, changes or closes a trade, this link records what it copied.</Muted>}
     </View>
   )
 }
@@ -236,8 +242,12 @@ function Activity({ events, links }: { events: CopyEvent[]; links: CopyLink[] })
 
 export default function Copy() {
   const { user } = useAuth()
-  const ov = useLoad(() => api.copyOverview(), { every: 5000 })
-  const ev = useLoad(() => api.copyEvents(), { every: 5000 })
+  // every few seconds while a link is copying, every half minute when none is (and nothing while the screen is not in front, see useLoad)
+  const [pace, setPace] = useState(PACE_RUNNING)
+  const ov = useLoad(() => api.copyOverview(), { every: pace, key: "copyOverview" })
+  const ev = useLoad(() => api.copyEvents(), { every: pace, key: "copyEvents" })
+  const anyRunning = !!ov.data && ov.data.links.some((l) => stateOf(l, ov.data!.engine).running)
+  useEffect(() => { if (ov.data) setPace(anyRunning ? PACE_RUNNING : PACE_IDLE) }, [anyRunning, ov.data])
   const [err, setErr] = useState<string | null>(null)
   const [note, setNote] = useState<string | null>(null)
   const [busy, setBusy] = useState<number | "new" | "halt" | null>(null)
@@ -321,7 +331,7 @@ export default function Copy() {
               <Chip color={eng.trade_enabled ? colors.red : colors.amber}>{eng.trade_enabled ? "Trading ON" : "Trading off"}</Chip>
             </Row>
             {eng.halted ? <Muted style={{ marginTop: 10, color: colors.red }}>Copying is paused for everyone by TradeZournal.</Muted> : null}
-            {data?.plan ? <Muted style={{ marginTop: 10 }}>{data.plan.max_links === null ? "No limit for admins." : `Your plan allows ${data.plan.max_links} copy link${data.plan.max_links === 1 ? "" : "s"}. You have ${data.plan.used}.`}</Muted> : null}
+            {data?.plan ? <Muted style={{ marginTop: 10 }}>{data.plan.max_links === null ? "Your plan has no limit on copy links." : `Your plan allows ${data.plan.max_links} copy link${data.plan.max_links === 1 ? "" : "s"}. You have ${data.plan.used}.`}</Muted> : null}
             <View style={{ marginTop: 12 }}>
               <Button tone="danger" disabled={!links.some((l) => l.enabled)} busy={busy === "halt"} onPress={() => sure("Stop all my copying?", "Every one of your links is switched off. Open positions are left as they are. Switch links back on one by one.", "Stop all", () => void run("halt", () => api.copyHalt(true)))}>Stop all my copying</Button>
             </View>

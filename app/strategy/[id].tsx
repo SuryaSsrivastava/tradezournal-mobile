@@ -3,16 +3,15 @@ import { Text, View } from "react-native"
 import { api, type BacktestTrade } from "../../src/api"
 import { Curve } from "../../src/charts"
 import { Rise, Stat } from "../../src/fx"
-import { dayLabel } from "../../src/format"
+import { dayLabel, sgn } from "../../src/format"
 import { useLoad } from "../../src/hooks"
 import { colors } from "../../src/theme"
 import { Card, Empty, ErrorNote, Label, Loading, Muted, Row, Screen, Title, tone } from "../../src/ui"
 
-const sgn = (n: number, d = 2) => `${n >= 0 ? "+" : ""}${n.toFixed(d)}`
 
 export default function StrategyDetail() {
   const { id } = useLocalSearchParams<{ id: string }>()
-  const all = useLoad(() => api.strategies(60), { deps: [id] })
+  const all = useLoad(() => api.strategies(60), { key: "strategies60" })
   const row = all.data?.find((r) => r.s.id === Number(id)) ?? null
   const bt = row?.stats?.backtest_id
   const trades = useLoad(async () => (bt ? api.backtestTrades(bt) : []), { deps: [bt] })

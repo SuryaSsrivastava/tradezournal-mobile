@@ -3,14 +3,21 @@ import { useEffect, useRef, useState, type ComponentRef } from "react"
 import { Animated, Easing, Pressable, Text, View } from "react-native"
 import Svg, { Circle } from "react-native-svg"
 import type { Meter } from "./api"
-import { Bar, Heading, Pulse, Rise, tick, useReducedMotion } from "./fx"
+import { AnimatedCircle, Bar, Heading, Pulse, Rise, tick, useReducedMotion } from "./fx"
+import { useActive } from "./hooks"
 import { colors } from "./theme"
 import { Card, Label } from "./ui"
 
-/** A clock that ticks every `ms`. */
+/** A clock that ticks every `ms` while its screen is in front and the app is open (and is put right at once when they are again). */
 export function useNow(ms: number) {
+  const active = useActive()
   const [now, setNow] = useState(Date.now())
-  useEffect(() => { const t = setInterval(() => setNow(Date.now()), ms); return () => clearInterval(t) }, [ms])
+  useEffect(() => {
+    if (!active) return
+    setNow(Date.now())
+    const t = setInterval(() => setNow(Date.now()), ms)
+    return () => clearInterval(t)
+  }, [ms, active])
   return now
 }
 
@@ -174,13 +181,12 @@ export function CountdownRing({ time, size = 96 }: { time: string; size?: number
   const left = Math.max(0, +new Date(time) - now)
   const WINDOW = 6 * 3600_000
   const frac = Math.min(1, left / WINDOW)
-  const sweep = useRef(new Animated.Value(reduced ? 1 : 0)).current
-  const [g, setG] = useState(reduced ? 1 : 0)
+  const sweep = useRef(new Animated.Value(0)).current
   useEffect(() => {
-    if (reduced) return
-    const id = sweep.addListener(({ value }) => setG(value))
-    Animated.timing(sweep, { toValue: 1, duration: 1100, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start()
-    return () => sweep.removeListener(id)
+    if (reduced) { sweep.setValue(1); return }
+    const a = Animated.timing(sweep, { toValue: 1, duration: 1100, easing: Easing.out(Easing.cubic), useNativeDriver: false })  // the stroke only: the ring is not drawn again while it sweeps
+    a.start()
+    return () => a.stop()
   }, [reduced, sweep])
   const stroke = 8, r = (size - stroke) / 2, c = 2 * Math.PI * r
   const color = left < 300_000 ? colors.red : left < 1_800_000 ? colors.amber : colors.green
@@ -190,7 +196,7 @@ export function CountdownRing({ time, size = 96 }: { time: string; size?: number
     <View style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>
       <Svg width={size} height={size} style={{ position: "absolute" }}>
         <Circle cx={size / 2} cy={size / 2} r={r} stroke={`${colors.muted}22`} strokeWidth={stroke} fill="none" />
-        <Circle cx={size / 2} cy={size / 2} r={r} stroke={color} strokeWidth={stroke} fill="none" strokeLinecap="round" strokeDasharray={[c * frac * g, c]} rotation={-90} origin={`${size / 2}, ${size / 2}`} />
+        <AnimatedCircle cx={size / 2} cy={size / 2} r={r} stroke={color} strokeWidth={stroke} fill="none" strokeLinecap="round" strokeDasharray={[c * frac, c]} strokeDashoffset={sweep.interpolate({ inputRange: [0, 1], outputRange: [c * frac, 0] })} rotation={-90} origin={`${size / 2}, ${size / 2}`} />
       </Svg>
       <Text style={{ color: colors.text, fontSize: days > 0 ? 15 : 17, fontWeight: "800", letterSpacing: -0.3, fontVariant: ["tabular-nums"] }}>{days > 0 ? `${days}d ${p2(hh)}h` : hh > 0 ? `${hh}:${p2(mm)}:${p2(ss)}` : `${p2(mm)}:${p2(ss)}`}</Text>
       <Text style={{ color: colors.muted, fontSize: 9.5, fontWeight: "700", letterSpacing: 1, marginTop: 1 }}>{days > 0 ? "TO GO" : hh > 0 ? "H:M:S" : "M:S"}</Text>
@@ -292,15 +298,16 @@ function TickerItems({ items }: { items: TickerItem[] }) {
 /** Prices as a tape that scrolls by, like a stock ticker. */
 export function Ticker({ items }: { items: TickerItem[] }) {
   const reduced = useReducedMotion()
+  const active = useActive()  // it stops while Home is behind another screen or the app is closed
   const x = useRef(new Animated.Value(0)).current
   const [w, setW] = useState(0)
   useEffect(() => {
-    if (!w || reduced) return
+    if (!w || reduced || !active) return
     x.setValue(0)
     const loop = Animated.loop(Animated.timing(x, { toValue: -w, duration: (w / 38) * 1000, easing: Easing.linear, useNativeDriver: true }))
     loop.start()
     return () => loop.stop()
-  }, [w, reduced, x])
+  }, [w, reduced, x, active])
   if (items.length === 0) return null
   return (
     <View style={{ height: 36, borderRadius: 18, borderWidth: 1, borderColor: colors.border, backgroundColor: `${colors.card}cc`, overflow: "hidden", justifyContent: "center", marginBottom: 12 }}>

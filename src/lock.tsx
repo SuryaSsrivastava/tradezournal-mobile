@@ -3,7 +3,7 @@ import * as SecureStore from "expo-secure-store"
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { Animated, AppState, Easing, Text, View } from "react-native"
 import { useAuth } from "./auth"
-import { Ambient } from "./fx"
+import { AppAmbient } from "./fx"
 import { colors } from "./theme"
 import { Brand, Button, Muted } from "./ui"
 
@@ -100,7 +100,7 @@ function LockScreen({ onUnlock }: { onUnlock: () => void }) {
   useEffect(() => { onUnlock() }, [onUnlock])  // ask straight away; the button is for trying again
   return (
     <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.bg, alignItems: "center", justifyContent: "center", padding: 32, zIndex: 100 }}>
-      <Ambient />
+      <AppAmbient />
       <Glow><Brand size={72} mark /></Glow>
       <Text style={{ color: colors.text, fontSize: 22, fontWeight: "800", marginTop: 22 }}>TradeZournal is locked</Text>
       <Muted style={{ marginTop: 6, marginBottom: 26, textAlign: "center" }}>Use your fingerprint, face or phone PIN to continue.</Muted>

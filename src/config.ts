@@ -7,8 +7,6 @@ import Constants from "expo-constants"
 export const DEFAULT_API_URL: string =
   process.env.EXPO_PUBLIC_API_URL || (Constants.expoConfig?.extra?.apiUrl as string | undefined) || "https://tradezournal.com/api/v1"
 
-export const WEBSITE_URL = DEFAULT_API_URL.replace(/\/api\/v1\/?$/, "")
-
 /**
  * Whether this build may sell: show prices, upgrade buttons and the way to pay. It is true for the app downloaded from the website, and false for builds made for Google Play and the App Store
  * (profile "production" sets EXPO_PUBLIC_STORE_BUILD=1). The stores take 15 to 30 percent of anything sold through an app they distribute, and their rules do not let a store app point people

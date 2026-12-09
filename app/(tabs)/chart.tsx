@@ -1,14 +1,14 @@
 import { Ionicons } from "@expo/vector-icons"
 import { useLocalSearchParams } from "expo-router"
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { Alert, Pressable, ScrollView, Text, View } from "react-native"
-import { api, type Account } from "../../src/api"
+import { api, type Account, type LivePosition, type LiveView } from "../../src/api"
 import { useAuth } from "../../src/auth"
 import { CandleChart, HOME, type ChartLine, type View2 } from "../../src/candlechart"
 import { FAST, TIMEFRAMES, useCandles, type Frame } from "../../src/candles"
 import { success } from "../../src/delight"
 import { money, price } from "../../src/format"
-import { useLoad } from "../../src/hooks"
+import { useActive, useLoad } from "../../src/hooks"
 import { watchable } from "../../src/live"
 import { colors } from "../../src/theme"
 import { Button, Card, ErrorNote, Field, Muted, Pill, Row, Screen } from "../../src/ui"
@@ -18,6 +18,39 @@ import { accountShown, useScope } from "../../src/scope"
 const AMBER = "#f5b53d"
 const canon = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, "")
 const round = (p: number, ref: number) => Number(p.toFixed(ref >= 1000 ? 2 : ref >= 10 ? 3 : 5))
+/** The trades of a live view that are on this market. */
+const onSymbol = (v: LiveView | undefined, symbol: string): LivePosition[] => (v && v.state === "live" ? (v.positions ?? []).filter((p) => canon(p.symbol).startsWith(symbol)) : [])
+
+/**
+ * The open trades of the member's MetaTrader accounts, for drawing on the chart: every account is looked at once when the chart comes into view (and when the market changes); after
+ * that only an account with a trade on the market shown is looked at every 5 seconds. The others are only peeked at every 30 seconds (the server asks MetaTrader nothing for that), and looked
+ * at again when a trade is open there. Nothing at all while the chart is not in front or the app is closed.
+ */
+function useLiveOn(accounts: Account[], symbol: string): Record<number, LiveView> {
+  const active = useActive()
+  const [views, setViews] = useState<Record<number, LiveView>>({})
+  const seen = useRef(views)
+  seen.current = views
+  const ids = accounts.map((a) => a.id).join(",")
+  useEffect(() => {
+    if (!active || !ids) return
+    let alive = true
+    const list = ids.split(",").map(Number)
+    const look = (id: number) => { api.accountLive(id).then((v) => { if (alive) setViews((m) => ({ ...m, [id]: v })) }).catch(() => {}) }
+    const hot = (id: number) => onSymbol(seen.current[id], symbol).length > 0
+    list.forEach(look)
+    const fast = setInterval(() => list.filter(hot).forEach(look), 5000)
+    const slow = setInterval(() => list.filter((id) => !hot(id)).forEach((id) => {
+      api.accountPeek(id).then((r) => {
+        if (!alive) return
+        if (r.open) look(id)
+        else if (r.open === false && (seen.current[id]?.positions ?? []).length) setViews((m) => ({ ...m, [id]: { ...m[id], positions: [] } }))  // all closed
+      }).catch(() => {})
+    }), 30_000)
+    return () => { alive = false; clearInterval(fast); clearInterval(slow) }
+  }, [active, ids, symbol])
+  return views
+}
 
 /** A market's chart: candles that move with the live price, your price alerts and your open trades drawn on it. A tap places an alert; the ✕ on an alert line removes it. */
 export default function Chart() {
@@ -37,14 +70,14 @@ export default function Chart() {
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null)
 
   const feed = useCandles(symbol, frame)
-  const quotes = useLoad(() => api.quotes())
-  const alerts = useLoad(() => api.priceAlerts(), { every: 20_000 })
-  const plan = useLoad(() => api.planUsage())
+  const quotes = useLoad(() => api.quotes(), { key: "quotes" })
+  const alerts = useLoad(() => api.priceAlerts(), { every: 20_000, key: "priceAlerts" })
+  const plan = useLoad(() => api.planUsage(), { key: "planUsage" })
   const fastOk = !!plan.data?.limits?.fast_timeframes  // 1m and 5m are a switch of the plan (the server refuses them otherwise)
-  const accounts = useLoad(() => api.accounts())
+  const accounts = useLoad(() => api.accounts(), { cache: "accounts" })
   const { filter, demo } = useScope()
   const open: Account[] = watchable(accounts.data?.accounts ?? []).filter((a) => accountShown(a, filter, demo))  // the same accounts as Home: demo ones only when included or picked
-  const live = useLoad(() => Promise.all(open.map((a) => api.accountLive(a.id).then((v) => ({ a, v })).catch(() => null))), { every: 5000, deps: [open.map((a) => a.id).join(",")] })
+  const live = useLiveOn(open, symbol)
 
   const all = feed.candles
   const last = all.length ? all[all.length - 1].close : null
@@ -58,7 +91,7 @@ export default function Chart() {
   }
 
   const waiting = (alerts.data?.items ?? []).filter((a) => !a.triggered_at && a.symbol === symbol)
-  const trades = (live.data ?? []).flatMap((r) => (r && r.v.state === "live" ? (r.v.positions ?? []).filter((p) => canon(p.symbol).startsWith(symbol)).map((p) => ({ p, cur: r.v.currency ?? "USD" })) : []))
+  const trades = open.flatMap((a) => onSymbol(live[a.id], symbol).map((p) => ({ p, cur: live[a.id]?.currency ?? "USD" })))
 
   const removeAlert = (id: number, text: string) => Alert.alert("Remove this alert?", text, [
     { text: "Keep", style: "cancel" },

@@ -48,3 +48,18 @@ export const until = (iso: string) => {
 }
 
 export const fullTime = (iso: string) => { const d = new Date(iso); return `${d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })} · ${clock(iso)}` }
+
+/** A number with its sign: 1.5 -> "+1.50", -2 -> "-2.00" (`d` decimals). */
+export const sgn = (n: number, d = 2) => `${n >= 0 ? "+" : ""}${n.toFixed(d)}`
+
+/** A change in percent with its sign: 1.234 -> "+1.23%", nothing -> "-". */
+export const pct = (n: number | null | undefined) => (n == null ? "-" : `${n >= 0 ? "+" : ""}${n.toFixed(2)}%`)
+
+/** What was typed into a number field ("12,5" counts as 12.5), or undefined when it is empty or not a number. */
+export const parseNum = (s: string) => { const n = Number(s.trim().replace(",", ".")); return s.trim() !== "" && Number.isFinite(n) ? n : undefined }
+
+/** A day as "9 Dec 2026", or "" for none. */
+export const shortDate = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" }) : "")
+
+/** A price on the plans and add-on pages: whole rupees in India, dollars (with cents only when there are some) elsewhere. */
+export const listPrice = (v: number, cur: string) => (cur === "INR" ? `₹${Math.round(v).toLocaleString("en-IN")}` : `$${v % 1 === 0 ? v : v.toFixed(2)}`)

@@ -4,12 +4,12 @@ import { Alert, Switch, Text, View } from "react-native"
 import { api, ApiError, isMt5, type PropRules } from "../../src/api"
 import { CheckMark, success } from "../../src/delight"
 import { Rise } from "../../src/fx"
-import { useLoad } from "../../src/hooks"
+import { useLoad, useTradeCounts } from "../../src/hooks"
 import { useScope } from "../../src/scope"
 import { colors } from "../../src/theme"
 import { Button, Card, ErrorNote, Field, Label, Loading, Muted, Row, Screen } from "../../src/ui"
+import { parseNum } from "../../src/format"
 
-const num = (s: string) => { const n = Number(s.trim().replace(",", ".")); return s.trim() !== "" && Number.isFinite(n) ? n : undefined }
 const str = (n?: number | null) => (n == null ? "" : String(n))
 
 /** Edit one account: name, starting balance, prop-firm limits; pause or resume it; remove it. */
@@ -17,10 +17,10 @@ export default function EditAccount() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const router = useRouter()
   const { filter, setFilter } = useScope()
-  const accounts = useLoad(() => api.accounts(), { deps: [id] })
-  const trades = useLoad(() => api.journalTrades(1000), { deps: [id] })
+  const accounts = useLoad(() => api.accounts(), { cache: "accounts" })
+  const trades = useTradeCounts(accounts.data?.accounts ?? null)  // how many trades it has, from the server (an older server: counted here)
   const a = accounts.data?.accounts.find((x) => x.id === Number(id)) ?? null
-  const mine = (trades.data ?? []).filter((t) => t.account_id === Number(id)).length
+  const mine = trades.of(Number(id)) ?? 0
 
   const [name, setName] = useState("")
   const [balance, setBalance] = useState("")
@@ -45,12 +45,12 @@ export default function EditAccount() {
   }, [a?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = async () => {
-    const bal = num(balance)
+    const bal = parseNum(balance)
     if (!name.trim()) return setError("The account needs a name.")
     if (!bal || bal <= 0) return setError("Enter the starting balance.")
     setBusy("save"); setError(null); setSaved(false)
     try {
-      await api.updateTradingAccount(Number(id), { name: name.trim(), starting_balance: bal, is_prop: prop, is_demo: demo, rules: prop ? { daily_loss_pct: num(daily), max_dd_pct: num(dd), trailing, target_pct: num(target), min_days: num(days) } : {} })
+      await api.updateTradingAccount(Number(id), { name: name.trim(), starting_balance: bal, is_prop: prop, is_demo: demo, rules: prop ? { daily_loss_pct: parseNum(daily), max_dd_pct: parseNum(dd), trailing, target_pct: parseNum(target), min_days: parseNum(days) } : {} })
       success(); setSaved(true); setTimeout(() => setSaved(false), 2500)
       await accounts.refresh()
     } catch (e) {

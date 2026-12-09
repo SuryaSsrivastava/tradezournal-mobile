@@ -3,9 +3,6 @@ import { Animated, Easing, Text, View, type StyleProp, type ViewStyle } from "re
 import Svg, { Circle, Defs, Line, LinearGradient, Rect, Stop } from "react-native-svg"
 import { colors, currentScheme } from "./theme"
 
-const AnimatedCircle = Animated.createAnimatedComponent(Circle)
-const AnimatedRect = Animated.createAnimatedComponent(Rect)
-
 /** The TradeZournal mark: two interlocking rings with a candle where they meet, on a dark rounded tile. */
 export function BrandMark({ size = 40 }: { size?: number }) {
   return (
@@ -58,26 +55,31 @@ export function Spinner({ size = "small", color = "#fff", style }: { size?: "sma
   const t = useRef(new Animated.Value(0)).current
   useEffect(() => {
     const loop = Animated.loop(Animated.sequence([
-      Animated.timing(t, { toValue: 1, duration: 600, easing: Easing.inOut(Easing.quad), useNativeDriver: false }),
-      Animated.timing(t, { toValue: 0, duration: 600, easing: Easing.inOut(Easing.quad), useNativeDriver: false }),
+      Animated.timing(t, { toValue: 1, duration: 600, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+      Animated.timing(t, { toValue: 0, duration: 600, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
     ]))
     loop.start()
     return () => loop.stop()
   }, [t])
-  const ax = t.interpolate({ inputRange: [0, 1], outputRange: [32, 22] }) // the left ring's centre: from 7px right of its resting place to 3px left of it (the right ring mirrors it)
-  const bx = t.interpolate({ inputRange: [0, 1], outputRange: [32, 42] })
-  const ch = t.interpolate({ inputRange: [0, 1], outputRange: [11, 20] })
-  const cy = t.interpolate({ inputRange: [0, 1], outputRange: [26.5, 22] })
+  // each part is its own layer moved by the phone's animation engine (nothing is drawn again): in the 64-unit drawing the left ring's centre goes from 7 right of its resting place to 3 left
+  // of it (32 to 22), the right ring mirrors it, and the candle grows from 11 to 20 tall about the middle
+  const k = px / 64
+  const layer = { position: "absolute", left: 0, top: 0, width: px, height: px } as const
   return (
     <View style={[{ width: px, height: px, alignItems: "center", justifyContent: "center" }, style]} accessibilityRole="progressbar">
-      <Svg width={px} height={px} viewBox="0 0 64 64">
-        <AnimatedCircle cx={ax} cy={32} r={14} fill="none" stroke="#34d399" strokeWidth={6} />
-        <AnimatedCircle cx={bx} cy={32} r={14} fill="none" stroke="#60a5fa" strokeWidth={6} />
-        <AnimatedRect x={29} y={cy} width={6} height={ch} rx={2.4} fill={color} />
-      </Svg>
+      <Animated.View style={[layer, { transform: [{ translateX: t.interpolate({ inputRange: [0, 1], outputRange: [0, -10 * k] }) }] }]}>
+        <Svg width={px} height={px} viewBox="0 0 64 64"><Circle cx={32} cy={32} r={14} fill="none" stroke="#34d399" strokeWidth={6} /></Svg>
+      </Animated.View>
+      <Animated.View style={[layer, { transform: [{ translateX: t.interpolate({ inputRange: [0, 1], outputRange: [0, 10 * k] }) }] }]}>
+        <Svg width={px} height={px} viewBox="0 0 64 64"><Circle cx={32} cy={32} r={14} fill="none" stroke="#60a5fa" strokeWidth={6} /></Svg>
+      </Animated.View>
+      <Animated.View style={[layer, { transform: [{ scaleY: t.interpolate({ inputRange: [0, 1], outputRange: [11 / 20, 1] }) }] }]}>
+        <Svg width={px} height={px} viewBox="0 0 64 64"><Rect x={29} y={22} width={6} height={20} rx={2.4} fill={color} /></Svg>
+      </Animated.View>
     </View>
   )
 }
+
 export { Spinner as ActivityIndicator }
 
 /** The start screen: the big animated rings and the wordmark on the same dark as the splash, shown while the app signs you in (the web's LogoLoader). */

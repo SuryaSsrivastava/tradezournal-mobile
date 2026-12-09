@@ -8,7 +8,6 @@ let offline = false
 let onBack: () => void = () => {}
 const listeners = new Set<(v: boolean) => void>()
 
-export const isOffline = () => offline
 export const setBackOnlineHandler = (fn: () => void) => { onBack = fn }
 
 export function markOffline(v: boolean) {

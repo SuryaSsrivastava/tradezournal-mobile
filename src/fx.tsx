@@ -1,10 +1,11 @@
 import { Ionicons } from "@expo/vector-icons"
 import * as Haptics from "expo-haptics"
 import { LinearGradient } from "expo-linear-gradient"
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { AccessibilityInfo, Animated, Easing, Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native"
 import Svg, { Circle, Defs, LinearGradient as SvgGradient, Path, RadialGradient, Rect, Stop } from "react-native-svg"
 import { Backdrop } from "./background"
+import { useActive, useAppActive } from "./hooks"
 import { colors, currentScheme, radius } from "./theme"
 
 /** A light tick under the finger. Silent where the phone has no haptics. */
@@ -21,32 +22,44 @@ export function useReducedMotion() {
   return reduced
 }
 
-/** What moves behind every screen: deep teal and indigo glows that drift, and (src/background.tsx) a grid, two scrolling chart lines and rising particles. */
+/**
+ * What moves behind every screen: deep teal and indigo glows that drift, and (src/background.tsx) a grid, two scrolling chart lines and rising particles. It holds still while its screen
+ * is not the one in front, or the app is closed: the tabs and the screens under the one shown stay mounted, and would otherwise all keep moving out of sight.
+ */
 export function Ambient({ scrollY }: { scrollY?: Animated.Value }) {
+  return <AmbientLayers scrollY={scrollY} paused={!useActive()} />
+}
+
+/** The same, for what is drawn over the screens rather than in one (the app lock): it holds still only while the app is closed. */
+export function AppAmbient() {
+  return <AmbientLayers paused={!useAppActive()} />
+}
+
+function AmbientLayers({ scrollY, paused }: { scrollY?: Animated.Value; paused: boolean }) {
   const reduced = useReducedMotion()
   // parallax: the glows and the grid drift up a little slower than the page when it scrolls, so the background has depth
   const lift = scrollY && !reduced ? { transform: [{ translateY: scrollY.interpolate({ inputRange: [0, 1200], outputRange: [0, -220], extrapolate: "clamp" }) }] } : undefined
   return (
     <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, lift]}>
-      <Backdrop reduced={reduced} />
-      <Orb color="#22d38a" size={420} left={-160} top={-120} dx={40} dy={50} ms={16000} reduced={reduced} opacity={0.2} />
-      <Orb color="#6366f1" size={480} right={-200} top={160} dx={-50} dy={40} ms={22000} reduced={reduced} opacity={0.18} />
-      <Orb color="#38bdf8" size={380} left={-60} bottom={-160} dx={60} dy={-40} ms={19000} reduced={reduced} opacity={0.12} />
+      <Backdrop reduced={reduced} paused={paused} />
+      <Orb color="#22d38a" size={420} left={-160} top={-120} dx={40} dy={50} ms={16000} reduced={reduced} paused={paused} opacity={0.2} />
+      <Orb color="#6366f1" size={480} right={-200} top={160} dx={-50} dy={40} ms={22000} reduced={reduced} paused={paused} opacity={0.18} />
+      <Orb color="#38bdf8" size={380} left={-60} bottom={-160} dx={60} dy={-40} ms={19000} reduced={reduced} paused={paused} opacity={0.12} />
     </Animated.View>
   )
 }
 
-function Orb({ color, size, left, right, top, bottom, dx, dy, ms, reduced, opacity }: { color: string; size: number; left?: number; right?: number; top?: number; bottom?: number; dx: number; dy: number; ms: number; reduced: boolean; opacity: number }) {
+function Orb({ color, size, left, right, top, bottom, dx, dy, ms, reduced, paused, opacity }: { color: string; size: number; left?: number; right?: number; top?: number; bottom?: number; dx: number; dy: number; ms: number; reduced: boolean; paused: boolean; opacity: number }) {
   const t = useRef(new Animated.Value(0)).current
   useEffect(() => {
-    if (reduced) return
+    if (reduced || paused) return
     const loop = Animated.loop(Animated.sequence([
       Animated.timing(t, { toValue: 1, duration: ms, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
       Animated.timing(t, { toValue: 0, duration: ms, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
     ]))
     loop.start()
     return () => loop.stop()
-  }, [reduced, ms, t])
+  }, [reduced, paused, ms, t])
   const id = `g${color.slice(1)}${size}`
   return (
     <Animated.View style={{ position: "absolute", width: size, height: size, left, right, top, bottom, transform: [{ translateX: t.interpolate({ inputRange: [0, 1], outputRange: [0, dx] }) }, { translateY: t.interpolate({ inputRange: [0, 1], outputRange: [0, dy] }) }] }}>
@@ -80,15 +93,23 @@ export function Press({ children, onPress, style }: { children: ReactNode; onPre
   )
 }
 
-/** A number that counts up (or down) to its value. `format` turns the running number into text. */
+/** A number that counts up (or down) to its value. `format` turns the running number into text. It is drawn again only when the text changes, and at most about 30 times a second. */
 export function CountUp({ value, format, style, ms = 900 }: { value: number; format: (n: number) => string; style?: StyleProp<TextStyle>; ms?: number }) {
   const reduced = useReducedMotion()
   const v = useRef(new Animated.Value(0)).current
+  const fmt = useRef(format)
+  fmt.current = format
   const [shown, setShown] = useState(reduced ? value : 0)
   useEffect(() => {
     if (reduced) { setShown(value); return }
-    const id = v.addListener(({ value: n }) => setShown(n))
-    Animated.timing(v, { toValue: value, duration: ms, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start()
+    let last = 0, lastText = ""
+    const id = v.addListener(({ value: n }) => {
+      const now = Date.now(), text = fmt.current(n)
+      if (now - last < 32 || text === lastText) return
+      last = now; lastText = text
+      setShown(n)
+    })
+    Animated.timing(v, { toValue: value, duration: ms, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start(({ finished }) => { if (finished) setShown(value) })  // the last step always lands on the value itself
     return () => v.removeListener(id)
   }, [value, reduced, ms, v])
   return <Text style={style}>{format(shown)}</Text>
@@ -128,48 +149,76 @@ export function Bar({ pct, color = colors.green, height = 5 }: { pct: number; co
   )
 }
 
-/** A line chart that draws itself in, with a soft fill that fades up behind it and a dot where it ends. */
-export function Sparkline({ points, width = 120, height = 36, color = colors.green }: { points: number[]; width?: number; height?: number; color?: string }) {
-  const reduced = useReducedMotion()
-  const t = useRef(new Animated.Value(reduced ? 1 : 0)).current
-  const [p, setP] = useState(reduced ? 1 : 0)
+/** The SVG path of a line through `points`, spread evenly across `width`, each at the height `y` gives it ("M0.0 12.5 L40.0 8.0 ..."). Every line chart here is drawn with it. */
+export function linePath(points: number[], width: number, y: (v: number) => number): string {
   const n = points.length
+  return points.map((v, i) => `${i === 0 ? "M" : "L"}${((i / (n - 1)) * width).toFixed(1)} ${y(v).toFixed(1)}`).join(" ")
+}
+
+/** 0 to 1 over `ms`, moved by the phone's own animation engine (only for opacity and transforms), started again whenever `key` changes. At 1 at once when the phone asks for less motion. */
+export function useDrawIn(key: unknown, ms: number, delay = 0) {
+  const reduced = useReducedMotion()
+  const t = useRef(new Animated.Value(0)).current
   useEffect(() => {
-    if (reduced) { setP(1); return }
+    if (reduced) { t.setValue(1); return }
     t.setValue(0)
-    const id = t.addListener(({ value }) => setP(value))
-    Animated.timing(t, { toValue: 1, duration: 1100, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start()
-    return () => t.removeListener(id)
-  }, [n, reduced, t])
-  if (n < 2) return <View style={{ width, height }} />
-  const lo = Math.min(...points), hi = Math.max(...points), span = hi - lo || 1
-  const x = (i: number) => (i / (n - 1)) * width
-  const y = (v: number) => height - 4 - ((v - lo) / span) * (height - 8)
-  const line = points.map((v, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(" ")
-  let len = 0
-  for (let i = 1; i < n; i++) len += Math.hypot(x(i) - x(i - 1), y(points[i]) - y(points[i - 1]))
-  const area = `${line} L${width} ${height} L0 ${height} Z`
-  const id = `spark${color.slice(1)}${width}`
+    const a = Animated.timing(t, { toValue: 1, duration: ms, delay, easing: Easing.out(Easing.cubic), useNativeDriver: true })
+    a.start()
+    return () => a.stop()
+  }, [key, reduced, ms, delay, t])
+  return t
+}
+
+/** Uncovers what it holds from left to right as `t` goes from 0 to 1: a window that slides open while what is inside stays where it is. Nothing is drawn again while it moves. */
+export function Wipe({ t, width, height, children }: { t: Animated.Value; width: number; height: number; children: ReactNode }) {
   return (
-    <Svg width={width} height={height}>
-      <Defs><SvgGradient id={id} x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={color} stopOpacity={0.22} /><Stop offset="1" stopColor={color} stopOpacity={0} /></SvgGradient></Defs>
-      <Path d={area} fill={`url(#${id})`} opacity={p} />
-      <Path d={line} stroke={color} strokeWidth={1.75} fill="none" strokeLinejoin="round" strokeLinecap="round" strokeDasharray={[len * p, len]} />
-      {p > 0.98 ? <Circle cx={x(n - 1)} cy={y(points[n - 1])} r={3.5} fill={color} /> : null}
-    </Svg>
+    <Animated.View pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, width, height, overflow: "hidden", transform: [{ translateX: t.interpolate({ inputRange: [0, 1], outputRange: [-width, 0] }) }] }}>
+      <Animated.View style={{ width, height, transform: [{ translateX: t.interpolate({ inputRange: [0, 1], outputRange: [width, 0] }) }] }}>{children}</Animated.View>
+    </Animated.View>
   )
 }
+
+/** A line chart that draws itself in, with a soft fill that fades up behind it and a dot where it ends. */
+export function Sparkline({ points, width = 120, height = 36, color = colors.green }: { points: number[]; width?: number; height?: number; color?: string }) {
+  const n = points.length
+  const t = useDrawIn(n, 1100)
+  const shape = useMemo(() => {
+    if (n < 2) return null
+    const lo = Math.min(...points), hi = Math.max(...points), span = hi - lo || 1
+    const y = (v: number) => height - 4 - ((v - lo) / span) * (height - 8)
+    const line = linePath(points, width, y)
+    return { line, area: `${line} L${width} ${height} L0 ${height} Z`, endY: y(points[n - 1]) }
+  }, [points, n, width, height])
+  if (!shape) return <View style={{ width, height }} />
+  const id = `spark${color.slice(1)}${width}`
+  return (
+    <View style={{ width, height, overflow: "hidden" }}>
+      <Animated.View style={{ position: "absolute", opacity: t }}>
+        <Svg width={width} height={height}>
+          <Defs><SvgGradient id={id} x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={color} stopOpacity={0.22} /><Stop offset="1" stopColor={color} stopOpacity={0} /></SvgGradient></Defs>
+          <Path d={shape.area} fill={`url(#${id})`} />
+        </Svg>
+      </Animated.View>
+      <Wipe t={t} width={width} height={height}>
+        <Svg width={width} height={height}><Path d={shape.line} stroke={color} strokeWidth={1.75} fill="none" strokeLinejoin="round" strokeLinecap="round" /></Svg>
+      </Wipe>
+      <Animated.View pointerEvents="none" style={{ position: "absolute", left: width - 3.5, top: shape.endY - 3.5, width: 7, height: 7, borderRadius: 3.5, backgroundColor: color, opacity: t.interpolate({ inputRange: [0, 0.98, 0.981, 1], outputRange: [0, 0, 1, 1] }) }} />
+    </View>
+  )
+}
+
+/** A circle whose stroke can be animated (its dash offset) without drawing the chart around it again. */
+export const AnimatedCircle = Animated.createAnimatedComponent(Circle)
 
 /** A ring split into coloured slices that sweep round one after another. `children` sit in the middle. */
 export function Ring({ slices, size = 132, stroke = 14, children }: { slices: { pct: number; color: string }[]; size?: number; stroke?: number; children?: ReactNode }) {
   const reduced = useReducedMotion()
-  const t = useRef(new Animated.Value(reduced ? 1 : 0)).current
-  const [p, setP] = useState(reduced ? 1 : 0)
+  const t = useRef(new Animated.Value(0)).current
   useEffect(() => {
-    if (reduced) { setP(1); return }
-    const id = t.addListener(({ value }) => setP(value))
-    Animated.timing(t, { toValue: 1, duration: 1200, delay: 250, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start()
-    return () => t.removeListener(id)
+    if (reduced) { t.setValue(1); return }
+    const a = Animated.timing(t, { toValue: 1, duration: 1200, delay: 250, easing: Easing.out(Easing.cubic), useNativeDriver: false })  // a stroke is not something the native engine can move
+    a.start()
+    return () => a.stop()
   }, [reduced, t])
   const r = (size - stroke) / 2, c = 2 * Math.PI * r, gap = slices.length > 1 ? 3 : 0
   let at = 0
@@ -180,8 +229,8 @@ export function Ring({ slices, size = 132, stroke = 14, children }: { slices: { 
         {slices.map((sl, i) => {
           const start = at
           at += sl.pct / 100
-          const arc = Math.max(0, (sl.pct / 100) * c - gap) * p
-          return <Circle key={i} cx={size / 2} cy={size / 2} r={r} stroke={sl.color} strokeWidth={stroke} fill="none" strokeLinecap="round" strokeDasharray={[arc, c]} rotation={-90 + start * 360} origin={`${size / 2}, ${size / 2}`} />
+          const arc = Math.max(0, (sl.pct / 100) * c - gap)
+          return <AnimatedCircle key={i} cx={size / 2} cy={size / 2} r={r} stroke={sl.color} strokeWidth={stroke} fill="none" strokeLinecap="round" strokeDasharray={[arc, c]} strokeDashoffset={t.interpolate({ inputRange: [0, 1], outputRange: [arc, 0] })} rotation={-90 + start * 360} origin={`${size / 2}, ${size / 2}`} />
         })}
       </Svg>
       {children}
@@ -245,15 +294,6 @@ export function Glass({ children, style }: { children: ReactNode; style?: StyleP
     <LinearGradient colors={[`${colors.text}26`, `${colors.border}`, `${colors.border}66`]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ borderRadius: radius.lg + 1, padding: 1, marginBottom: 12 }}>
       <View style={[{ borderRadius: radius.lg, backgroundColor: `${colors.card}f2`, padding: 14 }, style]}>{children}</View>
     </LinearGradient>
-  )
-}
-
-/** Words that rise in one after another. */
-export function RisingWords({ text, style, delay = 0 }: { text: string; style?: StyleProp<TextStyle>; delay?: number }) {
-  return (
-    <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
-      {text.split(" ").map((w, i) => <Rise key={`${w}${i}`} delay={delay + i * 90}><Text style={[style, { marginRight: 8 }]}>{w}</Text></Rise>)}
-    </View>
   )
 }
 
@@ -361,7 +401,7 @@ export const Mini = {
   Line({ points, color, width = 70, height = 26 }: { points: number[]; color: string; width?: number; height?: number }) {
     if (points.length < 2) return null
     const lo = Math.min(...points), hi = Math.max(...points), span = hi - lo || 1
-    const d = points.map((p, i) => `${i ? "L" : "M"}${((i / (points.length - 1)) * width).toFixed(1)} ${(height - 2 - ((p - lo) / span) * (height - 4)).toFixed(1)}`).join(" ")
+    const d = linePath(points, width, (p) => height - 2 - ((p - lo) / span) * (height - 4))
     return <Svg width={width} height={height}><Path d={d} fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" /></Svg>
   },
 }

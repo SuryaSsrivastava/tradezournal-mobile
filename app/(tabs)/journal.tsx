@@ -1,27 +1,26 @@
 import { LinearGradient } from "expo-linear-gradient"
 import { Ionicons } from "@expo/vector-icons"
 import { useRouter } from "expo-router"
-import { useEffect, useRef, useState, type ComponentRef } from "react"
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from "react"
 import { Alert, Pressable, Text, View } from "react-native"
 import { api, type JournalTrade } from "../../src/api"
 import { AreaChart, Columns, Curve, PnlCalendar, RankBars } from "../../src/charts"
 import { DayTrades } from "../../src/day"
 import { CountUp, Heading, Mini, Press, Rise, Ring, Stat } from "../../src/fx"
-import { dayLabel, money } from "../../src/format"
+import { dayLabel, money, sgn } from "../../src/format"
 import { useAutoSync } from "../../src/autosync"
 import { useLoad } from "../../src/hooks"
 import { breakdown, byHour, equityLabels, rollingLabels, byMonth, dailySeries, drawdownSeries, equityPoints, equityPointsR, groupByDay, holdMinutes, inRange, journalStats, maxDrawdown, minutesText, pnlByDay, pnlOf, rBuckets, rOf, rollingWinRate, sessionOf, streaks, weekdays } from "../../src/journal"
-import { ShotBadge } from "../../src/shots"
 import { SwipeRow } from "../../src/swipe"
 import { useHint } from "../../src/swipehint"
 import { showToast } from "../../src/toast"
 import { success } from "../../src/delight"
 import { inMode, inScope, ScopeBar, useScope } from "../../src/scope"
 import { colors, radius, themed } from "../../src/theme"
-import { Button, Card, Empty, ErrorNote, Label, Loading, Muted, Pill, Row, Screen, tone } from "../../src/ui"
+import { TradeCard } from "../../src/traderow"
+import { Button, Card, Empty, ErrorNote, Label, ListScreen, Loading, Muted, Pill, Row, tone } from "../../src/ui"
 import { usePrivacy } from "../../src/privacy"
 
-const sgn = (n: number, d = 2) => `${n >= 0 ? "+" : ""}${n.toFixed(d)}`
 const usd = (n: number) => money(n, "USD", true)
 type Tab = "overview" | "trades" | "calendar"
 const TABS: [Tab, string, React.ComponentProps<typeof Ionicons>["name"], string][] = [["overview", "Overview", "stats-chart", "#22d38a"], ["trades", "Trades", "list", "#60a5fa"], ["calendar", "Calendar", "calendar", "#fbbf24"]]
@@ -36,17 +35,17 @@ export default function Journal() {
   const router = useRouter()
   const [tab, setTab] = useState<Tab>("overview")
   const [range, setRange] = useState(0)
-  const [filter, setFilter] = useState<Filter>("all")
   const [day, setDay] = useState<Date | null>(null)
-  const jump = useRef<((windowY: number) => void) | null>(null)  // set by Screen: scrolls the page
+  const jump = useRef<((windowY: number) => void) | null>(null)  // set by ListScreen: scrolls the page
   const dayBox = useRef<ComponentRef<typeof View>>(null)
+  const [filter, setFilter] = useState<Filter>("all")
   const trades = useLoad(() => api.journalTrades(500), { cache: "trades500" })
   const accounts = useLoad(() => api.accounts(), { cache: "accounts" })
   const counts = useLoad(() => api.journalShotCounts(), { cache: "shotcounts" })
   const sync = useAutoSync(accounts.data?.accounts ?? [], () => { void trades.refresh(); void accounts.refresh() })
   const { mode, filter: accts, demo, setMode } = useScope()
-  const every = trades.data ?? []
-  const all = every.filter((t) => inScope(t, mode, accts, demo))  // follows the account chosen on Home or here
+  const every = useMemo(() => trades.data ?? [], [trades.data])
+  const all = useMemo(() => every.filter((t) => inScope(t, mode, accts, demo)), [every, mode, accts, demo])  // follows the account chosen on Home or here
   const other = (["backtest", "manual"] as const).map((m) => ({ m, n: every.filter((t) => inMode(t, m)).length })).filter((x) => x.m !== mode && x.n > 0)
 
   // a day with trades was tapped on the calendar: bring its trades into view (a day with none stays where it is)
@@ -56,16 +55,30 @@ export default function Journal() {
     return () => clearTimeout(timer)
   }, [day])  // eslint-disable-line react-hooks/exhaustive-deps
 
-  const star = async (t: JournalTrade) => {  // the "starred" tag: shows on the website too
+  const refresh = trades.refresh
+  const star = useCallback(async (t: JournalTrade) => {  // the "starred" tag: shows on the website too
     const on = t.tags.includes("starred")
-    try { await api.editJournalTrade(t.id, { tags: on ? t.tags.filter((x) => x !== "starred") : [...t.tags, "starred"] }); if (!on) success(); showToast(on ? "Removed the star" : "Starred"); await trades.refresh() } catch (e) { showToast(e instanceof Error ? e.message : "Could not do that.", false) }
-  }
-  const remove = (t: JournalTrade) => Alert.alert(`Delete ${t.symbol}?`, "It is removed from your journal on the website too.", [
+    try { await api.editJournalTrade(t.id, { tags: on ? t.tags.filter((x) => x !== "starred") : [...t.tags, "starred"] }); if (!on) success(); showToast(on ? "Removed the star" : "Starred"); await refresh() } catch (e) { showToast(e instanceof Error ? e.message : "Could not do that.", false) }
+  }, [refresh])
+  const remove = useCallback((t: JournalTrade) => Alert.alert(`Delete ${t.symbol}?`, "It is removed from your journal on the website too.", [
     { text: "Cancel", style: "cancel" },
-    { text: "Delete", style: "destructive", onPress: async () => { try { await api.deleteJournalTrade(t.id); showToast("Trade deleted"); await trades.refresh() } catch (e) { showToast(e instanceof Error ? e.message : "Could not delete.", false) } } },
-  ])
-  return (
-    <Screen scrollTo={jump} refreshing={trades.refreshing} onRefresh={() => { void Promise.all([sync(true).catch(() => null), trades.refresh(), counts.refresh()]).then(() => showToast("Journal is up to date")) }}>
+    { text: "Delete", style: "destructive", onPress: async () => { try { await api.deleteJournalTrade(t.id); showToast("Trade deleted"); await refresh() } catch (e) { showToast(e instanceof Error ? e.message : "Could not delete.", false) } } },
+  ]), [refresh])
+  const open = useCallback((id: number) => router.push(`/trade/${id}`), [router])
+
+  // the Trades tab is a list drawn as it scrolls: its days are the sections, its trades the rows
+  const hint = useHint("swipe.trade")  // shown to a new member until they have swiped, or dismissed it
+  const listing = trades.loaded && all.length > 0 && tab === "trades"
+  const groups = useMemo(() => (listing ? groupByDay(all.filter((t) => keep(filter, t))).map((g) => ({ ...g, data: g.trades })) : []), [listing, all, filter])
+  const shotCounts = counts.data ?? NONE
+  const renderItem = useCallback(({ item: t, index, section }: { item: JournalTrade; index: number; section: { iso: string } }) => {
+    const at = groups.findIndex((g) => g.iso === section.iso)
+    const n = groups.slice(0, at).reduce((sum, g) => sum + g.trades.length, 0) + index  // its place in the whole list
+    return <TradeItem t={t} shots={shotCounts[t.id]} n={n} peek={hint.show && n === 0} onPeeked={n === 0 ? hint.done : undefined} onOpen={open} onStar={star} onDelete={remove} />
+  }, [groups, shotCounts, hint.show, hint.done, open, star, remove])
+
+  const head = (
+    <>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 14 }}>
         <LinearGradient colors={["#34d399", "#22d3ee"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ width: 44, height: 44, borderRadius: 14, alignItems: "center", justifyContent: "center" }}>
           <Ionicons name="book" size={22} color="#04241a" />
@@ -103,19 +116,35 @@ export default function Journal() {
           <Segmented tab={tab} onChange={(t) => { setTab(t); setDay(null) }} />
           <Rise key={tab}>
             {tab === "overview" ? <Overview trades={all} range={range} setRange={setRange} />
-              : tab === "trades" ? <TradeList trades={all} counts={counts.data ?? {}} filter={filter} setFilter={setFilter} onOpen={(id) => router.push(`/trade/${id}`)} onStar={star} onDelete={remove} />
-              : (
+              : tab === "trades" ? (
+                <>
+                  <Row style={{ flexWrap: "wrap", marginBottom: 6 }}>{FILTERS.map(([k, l]) => <Pill key={k} active={filter === k} onPress={() => setFilter(k)}>{l}</Pill>)}</Row>
+                  {groups.length === 0 ? <Empty title="Nothing matches" text="Try another filter." /> : null}
+                </>
+              ) : (
                 <>
                   <Card><PnlCalendar byDay={pnlByDay(all)} onPick={(d) => setDay(d)} />{!day ? <Muted style={{ textAlign: "center", marginTop: 10 }}>Tap a day to see its trades and screenshots.</Muted> : null}</Card>
-                  {day ? <View ref={dayBox} collapsable={false}><DayTrades day={day} trades={all} counts={counts.data ?? {}} onOpen={(id) => router.push(`/trade/${id}`)} /></View> : null}
+                  {day ? <View ref={dayBox} collapsable={false}><DayTrades day={day} trades={all} counts={counts.data} onOpen={open} /></View> : null}
                 </>
               )}
           </Rise>
         </>
       )}
-    </Screen>
+    </>
+  )
+  return (
+    <ListScreen scrollTo={jump} refreshing={trades.refreshing} onRefresh={() => { void Promise.all([sync(true).catch(() => null), trades.refresh(), counts.refresh()]).then(() => showToast("Journal is up to date")) }}
+      header={head} sections={groups} keyExtractor={(t: JournalTrade) => String(t.id)} renderItem={renderItem}
+      renderSectionHeader={({ section }: { section: { iso: string; total: number } }) => (
+        <Row style={{ justifyContent: "space-between", marginTop: 8, marginBottom: 6, paddingHorizontal: 2 }}>
+          <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "700", letterSpacing: 0.6 }}>{dayLabel(section.iso).toUpperCase()}</Text>
+          <Text style={{ color: tone(section.total), fontSize: 12, fontWeight: "800" }}>{money(section.total, "USD", true)}</Text>
+        </Row>
+      )} />
   )
 }
+
+const NONE: Record<string, number> = {}
 
 /** Overview, Trades and Calendar as one rounded control. */
 function Segmented({ tab, onChange }: { tab: Tab; onChange: (t: Tab) => void }) {
@@ -272,51 +301,17 @@ const lbl = themed(() => ({ color: colors.muted, fontSize: 12.5, fontWeight: "60
 const val = themed(() => ({ color: colors.text, fontSize: 13.5, fontWeight: "800" } as const))
 const Dot = ({ c }: { c: string }) => <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c, marginRight: 8 }} />
 
-function TradeList({ trades, counts, filter, setFilter, onOpen, onStar, onDelete }: { trades: JournalTrade[]; counts: Record<string, number>; filter: Filter; setFilter: (f: Filter) => void; onOpen: (id: number) => void; onStar: (t: JournalTrade) => void; onDelete: (t: JournalTrade) => void }) {
-  const groups = groupByDay(trades.filter((t) => keep(filter, t)))
-  let i = 0
-  const hint = useHint("swipe.trade")  // shown to a new member until they have swiped, or dismissed it
+/**
+ * One trade in the Trades tab: swipe right to star it, left to delete it. Only the first rows rise in (`n` is its place in the list); the ones further down appear as they scroll into view
+ * without moving. Drawn again only when its own props change.
+ */
+const TradeItem = memo(function TradeItem({ t, shots, n, peek, onPeeked, onOpen, onStar, onDelete }: { t: JournalTrade; shots?: number; n: number; peek: boolean; onPeeked?: () => void; onOpen: (id: number) => void; onStar: (t: JournalTrade) => void; onDelete: (t: JournalTrade) => void }) {
+  const starred = t.tags.includes("starred")
   return (
-    <>
-      <Row style={{ flexWrap: "wrap", marginBottom: 6 }}>{FILTERS.map(([k, l]) => <Pill key={k} active={filter === k} onPress={() => setFilter(k)}>{l}</Pill>)}</Row>
-      {groups.length === 0 ? <Empty title="Nothing matches" text="Try another filter." /> : groups.map((g, gi) => (
-        <View key={g.iso} style={{ marginTop: 8 }}>
-          <Row style={{ justifyContent: "space-between", marginBottom: 6, paddingHorizontal: 2 }}>
-            <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "700", letterSpacing: 0.6 }}>{dayLabel(g.iso).toUpperCase()}</Text>
-            <Text style={{ color: tone(g.total), fontSize: 12, fontWeight: "800" }}>{money(g.total, "USD", true)}</Text>
-          </Row>
-          {g.trades.map((t, ti) => (
-            <SwipeRow key={t.id} peek={hint.show && gi === 0 && ti === 0} onPeeked={hint.done}
-              right={{ label: t.tags.includes("starred") ? "Unstar" : "Star", icon: t.tags.includes("starred") ? "star" : "star-outline", color: colors.amber, run: () => { hint.done(); onStar(t) } }}
-              left={{ label: "Delete", icon: "trash-outline", color: colors.red, run: () => { hint.done(); onDelete(t) } }}>
-              <TradeRow t={t} shots={counts[t.id]} delay={Math.min(i++, 10) * 45} starred={t.tags.includes("starred")} onPress={() => onOpen(t.id)} />
-            </SwipeRow>
-          ))}
-        </View>
-      ))}
-    </>
+    <SwipeRow peek={peek} onPeeked={onPeeked}
+      right={{ label: starred ? "Unstar" : "Star", icon: starred ? "star" : "star-outline", color: colors.amber, run: () => { onPeeked?.(); onStar(t) } }}
+      left={{ label: "Delete", icon: "trash-outline", color: colors.red, run: () => { onPeeked?.(); onDelete(t) } }}>
+      <TradeCard t={t} shots={shots} delay={Math.min(n, 10) * 45} still={n > 10} onOpen={onOpen} />
+    </SwipeRow>
   )
-}
-
-function TradeRow({ t, shots, delay, starred, onPress }: { t: JournalTrade; shots?: number; delay: number; starred?: boolean; onPress: () => void }) {
-  const p = pnlOf(t)
-  return (
-    <Press onPress={onPress}>
-      <Card delay={delay} style={{ paddingVertical: 12 }}>
-        <Row style={{ justifyContent: "space-between" }}>
-          <Row style={{ flex: 1, paddingRight: 10 }}>
-            <View style={{ width: 4, alignSelf: "stretch", borderRadius: 2, backgroundColor: tone(p), marginRight: 12, opacity: 0.9 }} />
-            <View style={{ flex: 1 }}>
-              <Row><Text style={{ color: colors.text, fontSize: 15, fontWeight: "800" }}>{t.symbol} <Text style={{ color: t.side === "Short" ? colors.red : colors.green, fontSize: 11, fontWeight: "700" }}>{t.side.toUpperCase()}</Text></Text><ShotBadge n={shots} />{starred ? <Ionicons name="star" size={12} color={colors.amber} style={{ marginLeft: 6 }} /> : null}</Row>
-              <Muted numberOfLines={1}>{[t.setup, t.emotions[0]?.toUpperCase(), t.note].filter(Boolean).join(" · ") || `${t.qty} @ ${t.entry}`}</Muted>
-            </View>
-          </Row>
-          <View style={{ alignItems: "flex-end" }}>
-            <Text style={{ color: tone(p), fontSize: 15, fontWeight: "800" }}>{money(p, "USD", true)}</Text>
-            <Text style={{ color: colors.muted, fontSize: 11, fontWeight: "600" }}>{sgn(rOf(t))}R</Text>
-          </View>
-        </Row>
-      </Card>
-    </Press>
-  )
-}
+})

@@ -90,7 +90,7 @@ export default function Login() {
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={s.wrap}>
         <View style={{ alignItems: "flex-start", marginBottom: 22 }}><Brand size={64} /></View>
         <Text style={s.h1}>Your trading journal, live trades and alerts, in your pocket.</Text>
-        <Text style={s.p}>{creating ? "Create your free account. It works on the website too." : "Sign in with the account you use on the website."}</Text>
+        <Text style={s.p}>{creating ? "Create your account, then try any plan free for a week. It works on the website too." : "Sign in with the account you use on the website."}</Text>
         <View style={{ height: 22 }} />
         {error ? <ErrorNote>{error}</ErrorNote> : null}
         <TextInput value={email} onChangeText={setEmail} placeholder="Email" placeholderTextColor={colors.muted} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" textContentType="username" style={s.input} />

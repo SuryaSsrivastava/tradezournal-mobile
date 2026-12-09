@@ -28,7 +28,7 @@ const day = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString([],
 
 /**
  * Shown when the server refuses an AI request because the allowance is spent (402). It looks up the plan to say what can be done: a plan whose time is still running can be topped up with an
- * add-on pack, a plan that has ended is renewed, a free one is upgraded. Store builds show the situation and the reset date but no way to pay.
+ * add-on pack, a plan that has ended is renewed, and a plan without AI (Copy trading or Journaling, or the trial) is offered Elite. Store builds show the situation and the reset date but no way to pay.
  */
 export function AllowanceBanner({ message, onClose }: { message: string; onClose?: () => void }) {
   const router = useRouter()

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import { Animated, Easing, Pressable, Text, View } from "react-native"
 import type { JournalTrade } from "./api"
 import { badges, greenStreak, nextBadge } from "./badges"
-import { money } from "./format"
+import { money, sgn } from "./format"
 import { Bar, Press, Rise, Sparkline, tick, useReducedMotion } from "./fx"
 import { PERIODS, recap, type Period } from "./recap"
 import { ShareSheet, type CardData } from "./sharecard"
@@ -12,7 +12,6 @@ import { colors } from "./theme"
 import { Card, Label, Muted, Row, tone } from "./ui"
 
 type IconName = React.ComponentProps<typeof Ionicons>["name"]
-const sgn = (n: number, d = 1) => `${n >= 0 ? "+" : ""}${n.toFixed(d)}`
 const dayName = (at: number) => new Date(at).toLocaleDateString(undefined, { weekday: "long" })
 
 /** A flame that breathes while there is a streak. */

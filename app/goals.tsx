@@ -22,8 +22,8 @@ const KEYS = [...LIMITS, ...GOALS].map((f) => f.key)
 const toDraft = (g?: Partial<Goals> | null): Draft => Object.fromEntries(KEYS.map((k) => [k, g?.[k] != null ? String(g[k]) : ""])) as Draft
 
 export default function GoalsScreen() {
-  const rules = useLoad(() => api.rules())
-  const accounts = useLoad(() => api.accounts())
+  const rules = useLoad(() => api.rules(), { key: "rules" })
+  const accounts = useLoad(() => api.accounts(), { cache: "accounts" })
   const list = accounts.data?.accounts ?? []
   const [scope, setScope] = useState<"default" | number>("default")
   const [draft, setDraft] = useState<Draft>(toDraft(null))

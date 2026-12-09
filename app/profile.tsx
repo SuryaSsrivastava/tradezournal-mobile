@@ -11,9 +11,9 @@ import { Bar, Rise } from "../src/fx"
 import { useLoad } from "../src/hooks"
 import { colors } from "../src/theme"
 import { Button, Card, ErrorNote, Field, Label, Loading, Muted, Row, Screen } from "../src/ui"
+import { shortDate } from "../src/format"
 
 const NAMES: Record<string, string> = { strategies: "Saved strategies", forward_tests: "Forward tests", replay_sessions: "Replay sessions", ai_requests: "AI credits", connected_accounts: "Connected accounts" }
-const date = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" }) : "")
 const initials = (s: string) => s.split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("") || "?"
 type Note = { ok: boolean; text: string } | null
 const Say = ({ n }: { n: Note }) => (n ? <View style={{ marginBottom: 10 }}>{n.ok ? <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><CheckMark size={20} /><Text style={{ color: colors.green, fontSize: 13, fontWeight: "700" }}>{n.text}</Text></View> : <ErrorNote>{n.text}</ErrorNote>}</View> : null)
@@ -21,7 +21,7 @@ const Say = ({ n }: { n: Note }) => (n ? <View style={{ marginBottom: 10 }}>{n.o
 export default function Profile() {
   const { user, update, signOut } = useAuth()
   const router = useRouter()
-  const usage = useLoad(() => api.planUsage())
+  const usage = useLoad(() => api.planUsage(), { key: "planUsage" })
   const [name, setName] = useState(user?.name ?? "")
   const [zone, setZone] = useState(user?.timezone ?? "")
   const [saving, setSaving] = useState(false)
@@ -66,7 +66,7 @@ export default function Profile() {
               </Row>
             </View>
           </Row>
-          {user?.created_at ? <Muted style={{ marginTop: 12 }}>Member since {date(user.created_at)}</Muted> : null}
+          {user?.created_at ? <Muted style={{ marginTop: 12 }}>Member since {shortDate(user.created_at)}</Muted> : null}
         </Card>
       </Rise>
 
@@ -84,12 +84,12 @@ export default function Profile() {
       <Card delay={140}>
         <Row style={{ justifyContent: "space-between" }}>
           <Label>Plan and usage</Label>
-          {u ? <Muted>{u.ends_on ? `Ends ${date(u.ends_on)}` : u.resets_on ? `Resets ${date(u.resets_on)}` : ""}</Muted> : null}
+          {u ? <Muted>{u.ends_on ? `Ends ${shortDate(u.ends_on)}` : u.resets_on ? `Resets ${shortDate(u.resets_on)}` : ""}</Muted> : null}
         </Row>
         {usage.error ? <ErrorNote>{usage.error}</ErrorNote> : null}
         {!usage.loaded ? <Loading /> : u ? (
           <>
-            {u.lapsed ? <ErrorNote>Your plan has ended. You are on the free allowance.</ErrorNote> : null}
+            {u.lapsed ? <ErrorNote>Your plan has ended. Everything is locked until you choose a plan; all you made is kept.</ErrorNote> : null}
             <View style={{ gap: 14, marginTop: 6 }}>
               {rows.map((k) => {
                 const used = u.used[k] ?? 0, cap = u.limits[k]

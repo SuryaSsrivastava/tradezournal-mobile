@@ -4,14 +4,13 @@ import { Text, View } from "react-native"
 import { api } from "../../../src/api"
 import { Curve } from "../../../src/charts"
 import { Rise, Stat } from "../../../src/fx"
-import { quote } from "../../../src/format"
+import { pct, quote } from "../../../src/format"
 import { useLoad } from "../../../src/hooks"
 import { colors } from "../../../src/theme"
 import { Card, ErrorNote, Label, Loading, Muted, Pill, Row, Screen, Title, tone } from "../../../src/ui"
 
 const CUR: Record<string, string> = { nse: "INR", us: "USD", crypto: "USD", forex: "" }
 const RANGES: [string, number][] = [["1M", 21], ["6M", 126], ["1Y", 252], ["5Y", 1260], ["All", 0]]
-const pct = (n: number | null | undefined) => (n == null ? "-" : `${n >= 0 ? "+" : ""}${n.toFixed(2)}%`)
 const num = (n: number | null | undefined, d = 2) => (n == null ? "-" : n.toLocaleString(undefined, { maximumFractionDigits: d }))
 
 export default function Asset() {

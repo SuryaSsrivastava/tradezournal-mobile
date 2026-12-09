@@ -1,5 +1,6 @@
 import { Ionicons } from "@expo/vector-icons"
 import { useRouter } from "expo-router"
+import { useEffect, useState } from "react"
 import { Text, View } from "react-native"
 import { api } from "./api"
 import { Press } from "./fx"
@@ -7,11 +8,14 @@ import { useLoad } from "./hooks"
 import { colors } from "./theme"
 import { Card, Muted, Row } from "./ui"
 
-/** Admins only: where the copy engine stands, on the home screen. Tap for the full screen. */
+/** Where copy trading stands, on the home screen, for a member whose plan includes it. Tap for the full screen. Looked at every 15 seconds while a link is on, every minute when none is. */
 export function CopyCard() {
   const router = useRouter()
-  const ov = useLoad(() => api.copyOverview(), { every: 15_000 })
+  const [pace, setPace] = useState(15_000)
+  const ov = useLoad(() => api.copyOverview(), { every: pace, key: "copyOverview" })
   const d = ov.data
+  const anyOn = !!d && d.links.some((l) => l.enabled)
+  useEffect(() => { if (d) setPace(anyOn ? 15_000 : 60_000) }, [anyOn, d])
   if (!d) return null
   const eng = d.engine
   const on = d.links.filter((l) => l.enabled)

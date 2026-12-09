@@ -16,7 +16,7 @@ const TONE = themed(() => ({ good: colors.green, bad: colors.red, info: colors.a
 /** Findings from the journal in plain words, each with the money it is worth. Follows the account chosen at the top. */
 export default function Insights() {
   const trades = useLoad(() => api.journalTrades(1000), { cache: "trades1000" })
-  const accounts = useLoad(() => api.accounts())
+  const accounts = useLoad(() => api.accounts(), { cache: "accounts" })
   const { mode, filter, demo } = useScope()
   const every = trades.data ?? []
   const scoped = useMemo(() => every.filter((t) => inScope(t, mode, filter, demo)), [every, mode, filter, demo])

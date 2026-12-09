@@ -4,7 +4,7 @@ import { Alert, Text, View } from "react-native"
 import { api, type BrokerInfo, type Holding, type Portfolio } from "./api"
 import { BrokerLogin, ConnectBroker, loginUrl } from "./broker"
 import { Bar, CountUp, Hero, Press, Rise, Ring, Sparkline, Stat } from "./fx"
-import { ago, money, quote } from "./format"
+import { ago, money, pct, quote } from "./format"
 import { useLoad } from "./hooks"
 import { SwipeRow } from "./swipe"
 import { showToast } from "./toast"
@@ -15,7 +15,6 @@ import { usePrivacy } from "./privacy"
 type Tab = "holdings" | "watchlist" | "orders"
 const inr = (n: number | null | undefined, sign = false) => money(n, "INR", sign)
 const px = (n: number | null | undefined) => quote(n, "INR")  // a price on the market: never hidden
-const pct = (n: number | null | undefined) => (n == null ? "-" : `${n >= 0 ? "+" : ""}${n.toFixed(2)}%`)
 const big = { fontSize: 19, fontWeight: "800" } as const
 
 export function PortfolioView({ switcher, go }: { switcher: ReactNode; go: { tab?: string; at?: string } }) {
@@ -24,7 +23,7 @@ export function PortfolioView({ switcher, go }: { switcher: ReactNode; go: { tab
   useEffect(() => { if (go.tab === "watchlist" || go.tab === "orders" || go.tab === "holdings") setTab(go.tab) }, [go.tab, go.at])  // the Screener's Watchlist button
   const [link, setLink] = useState<number | undefined>(undefined)
   const fresh = useRef(false)
-  const links = useLoad(() => api.investLinks())
+  const links = useLoad(() => api.investLinks(), { key: "investLinks" })
   const portfolio = useLoad(() => api.investPortfolio(link, fresh.current), { every: 120_000, deps: [link] })
 
   const refresh = () => {
@@ -221,7 +220,7 @@ function Detail({ h }: { h: Holding }) {
 }
 
 function Watchlist() {
-  const w = useLoad(() => api.investWatchlist(), { every: 120_000 })
+  const w = useLoad(() => api.investWatchlist(), { every: 120_000, key: "watchlist" })
   if (!w.loaded) return <Loading />
   const list = w.data?.stocks ?? []
   const remove = (s: { id: number; symbol: string }) => Alert.alert(`Remove ${s.symbol} from your watchlist?`, undefined, [

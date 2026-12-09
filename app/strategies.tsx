@@ -2,15 +2,14 @@ import { useRouter } from "expo-router"
 import { Pressable, Text, View } from "react-native"
 import { api, type StrategyRow } from "../src/api"
 import { useLoad } from "../src/hooks"
-import { ago } from "../src/format"
+import { ago, sgn } from "../src/format"
 import { colors } from "../src/theme"
 import { Card, Empty, ErrorNote, Loading, Muted, Row, Screen, Title, tone } from "../src/ui"
 
-const sgn = (n: number, d = 2) => `${n >= 0 ? "+" : ""}${n.toFixed(d)}`
 
 export default function Strategies() {
   const router = useRouter()
-  const list = useLoad(() => api.strategies())
+  const list = useLoad(() => api.strategies(), { key: "strategies30" })
   const rows = list.data ?? []
   return (
     <Screen refreshing={list.refreshing} onRefresh={list.refresh} padTop={false}>

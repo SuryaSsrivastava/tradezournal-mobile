@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { Animated, Easing, Text, View } from "react-native"
 import Svg, { Defs, Line, LinearGradient as SvgGradient, Path, Stop } from "react-native-svg"
 import type { LivePosition } from "./api"
-import { Pulse, useReducedMotion } from "./fx"
+import { linePath, Pulse, useReducedMotion } from "./fx"
 import { price } from "./format"
 import { colors } from "./theme"
 
@@ -34,8 +34,7 @@ export function LiveLine({ points, height = 54 }: { points: number[]; height?: n
   const c = last >= 0 ? colors.green : colors.red
   const lo = Math.min(0, ...pts), hi = Math.max(0, ...pts), span = hi - lo || 1
   const y = (v: number) => 4 + ((hi - v) / span) * (height - 8)
-  const x = (i: number) => (i / (pts.length - 1)) * w
-  const line = pts.map((v, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(" ")
+  const line = linePath(pts, w, y)
   const id = `lv${c.slice(1)}`
   return (
     <View onLayout={(e) => setW(Math.floor(e.nativeEvent.layout.width))} style={{ height }}>

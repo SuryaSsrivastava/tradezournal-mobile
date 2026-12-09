@@ -1,4 +1,5 @@
 import Constants from "expo-constants"
+import { planName } from "./plans"
 import { useEffect, useState } from "react"
 import { Ionicons } from "@expo/vector-icons"
 import { LinearGradient } from "expo-linear-gradient"
@@ -7,7 +8,6 @@ import { api, apiServer } from "../src/api"
 import { Heading, IconChip } from "../src/fx"
 import { useAuth } from "../src/auth"
 import { liveNotificationAvailable, liveNotificationEnabled, setLiveNotificationEnabled } from "../src/liveservice"
-import { livePreviewAvailable, startLivePreview, stopLivePreview } from "../src/livepreview"
 import { useLock } from "../src/lock"
 import { registerForPush, unregisterPush } from "../src/push"
 import { colors } from "../src/theme"
@@ -60,12 +60,6 @@ export default function Settings() {
     if (!r.ok) setLive(!on)
   }
 
-  const preview = async () => {
-    setLiveNote(null)
-    const r = await startLivePreview()
-    setLiveNote({ ok: r.ok, text: r.message })
-  }
-
   const togglePromos = async (on: boolean) => {
     setPromos(on)
     try { await api.savePrefs({ promos: on }) } catch { setPromos(!on) }
@@ -109,7 +103,7 @@ export default function Settings() {
             <Muted numberOfLines={1}>{user?.email}</Muted>
           </View>
           <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 99, backgroundColor: `${colors.green}22`, borderWidth: 1, borderColor: `${colors.green}55` }}>
-            <Text style={{ color: colors.green, fontSize: 11, fontWeight: "700", textTransform: "capitalize" }}>{user?.plan} plan</Text>
+            <Text style={{ color: colors.green, fontSize: 11, fontWeight: "700", textTransform: "capitalize" }}>{user?.plan && user.plan !== "none" ? `${planName(user.plan)} plan` : "No plan"}</Text>
           </View>
         </Row>
       </Card>
@@ -146,21 +140,13 @@ export default function Settings() {
         ))}
       </Card>
 
-      {liveNotificationAvailable() || livePreviewAvailable() ? (
+      {liveNotificationAvailable() ? (
         <Card>
           <Heading icon="pulse" color="#22d38a">Live trades in the notification bar</Heading>
           <Muted>While a trade is open, one notification stays in your bar with its running profit and a timer. It updates every few seconds, uses some battery, and goes away after the last trade closes.</Muted>
-          {liveNotificationAvailable() ? (
-            <SettingRow first={false} icon="radio" color="#22d38a" title="Show it when a trade is open" hint="">
-              <Switch value={live} onValueChange={toggleLive} {...sw} />
-            </SettingRow>
-          ) : <Muted style={{ marginTop: 8 }}>The real one needs a newer build of the app. You can preview how it will look.</Muted>}
-          {livePreviewAvailable() ? (
-            <Row style={{ gap: 10, marginTop: 12 }}>
-              <View style={{ flex: 1 }}><Button tone="ghost" onPress={preview}>Preview</Button></View>
-              <View style={{ flex: 1 }}><Button tone="ghost" onPress={() => { void stopLivePreview(); setLiveNote(null) }}>Stop preview</Button></View>
-            </Row>
-          ) : null}
+          <SettingRow first={false} icon="radio" color="#22d38a" title="Show it when a trade is open" hint="">
+            <Switch value={live} onValueChange={toggleLive} {...sw} />
+          </SettingRow>
           <Note n={liveNote} />
         </Card>
       ) : null}

@@ -19,7 +19,7 @@ import { usePrivacy } from "../src/privacy"
 /** The live open trades of every connected MetaTrader account, one drop-down section per account: a tap opens it. The first one starts open. */
 export default function Positions() {
   usePrivacy()  // draws this screen again when amounts are hidden or shown, so no screen has to be rebuilt
-  const accounts = useLoad(() => api.accounts())
+  const accounts = useLoad(() => api.accounts(), { cache: "accounts" })
   const usable: Account[] = (accounts.data?.accounts ?? []).filter((a) => isMt5(a) || a.kind === "webhook")
   const [pulls, setPulls] = useState(0)  // bumped by a pull to refresh: every section looks again
   const [refreshing, setRefreshing] = useState(false)

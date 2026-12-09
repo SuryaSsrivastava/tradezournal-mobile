@@ -1,16 +1,16 @@
 import { Ionicons } from "@expo/vector-icons"
-import { useRouter } from "expo-router"
+import { useFocusEffect, useRouter } from "expo-router"
 import * as Haptics from "expo-haptics"
 import { LinearGradient } from "expo-linear-gradient"
-import { useEffect, useRef } from "react"
-import { Text, View } from "react-native"
+import { useCallback, useEffect, useMemo, useRef } from "react"
+import { AppState, Text, View } from "react-native"
 import { api, type Market } from "../../src/api"
 import { useAuth } from "../../src/auth"
 import { useAutoSync } from "../../src/autosync"
 import { Curve } from "../../src/charts"
 import { CopyCard } from "../../src/copycard"
 import { CountUp, Heading, IconChip, Mini, Press, Pulse, Rise, Stat } from "../../src/fx"
-import { clock, dayLabel, money, until } from "../../src/format"
+import { clock, dayLabel, money, sgn } from "../../src/format"
 import { useLoad } from "../../src/hooks"
 import { LiveTrades } from "../../src/live"
 import { chosenAccounts, inScope, ScopeBar, useScope } from "../../src/scope"
@@ -24,9 +24,10 @@ import { colors, impactColor, radius, themed } from "../../src/theme"
 import { useTheme } from "../../src/themeprovider"
 import { Brand, Card, Label, Loading, Muted, Row, Screen, tone } from "../../src/ui"
 import { usePrivacy } from "../../src/privacy"
+import { refreshUnread, useUnread } from "../../src/unread"
 
 type IconName = React.ComponentProps<typeof Ionicons>["name"]
-const sgn = (n: number, d = 2) => `${n >= 0 ? "+" : ""}${n.toFixed(d)}`
+const usdSigned = (n: number) => money(n, "USD", true)
 
 export default function Home() {
   usePrivacy()  // draws this screen again when amounts are hidden or shown, so no screen has to be rebuilt
@@ -36,7 +37,7 @@ export default function Home() {
   const accounts = useLoad(() => api.accounts(), { every: 60_000, cache: "accounts" })
   const trades = useLoad(() => api.journalTrades(500), { every: 120_000, cache: "trades500" })
   const rules = useLoad(() => api.discipline(), { every: 120_000, cache: "discipline" })
-  const watch = useLoad(() => api.investWatchlist(), { every: 120_000 })
+  const watch = useLoad(() => api.investWatchlist(), { every: 120_000, key: "watchlist" })
   // the tape: the watchlist first (starred), then the biggest names of each market, taken one from each in turn so every market shows up
   const movers = useLoad(async () => {
     const markets: Market[] = ["crypto", "us", "nse", "forex"]
@@ -46,26 +47,33 @@ export default function Home() {
     const out: TickerItem[] = []
     for (let i = 0; i < 6; i++) for (const rows of per) if (rows[i]) out.push(rows[i])
     return out
-  }, { every: 300_000 })
+  }, { every: 300_000, key: "movers", stale: 300_000 })
   const tape: TickerItem[] = (() => {
     const mine = (watch.data?.stocks ?? []).map((w): TickerItem => ({ key: `${w.market}:${w.symbol}`, symbol: w.symbol, market: w.market, price: w.price, chg: w.chg_1d, mine: true }))
     const seen = new Set(mine.map((m) => m.key))
     return [...mine, ...(movers.data ?? []).filter((m) => !seen.has(m.key))]
   })()
-  const notices = useLoad(() => api.notices(1), { every: 60_000 })
-  const next = useLoad(async () => (await api.calendar("high", ["US"])).events.find((e) => +new Date(e.time) > Date.now()) ?? null, { every: 60_000 })
+  const unread = useUnread()
+  // the next high-impact release: asked for once, then again when its time has passed (or when Home comes into view and it is half an hour old)
+  const next = useLoad(async () => (await api.calendar("high", ["US"])).events.find((e) => +new Date(e.time) > Date.now()) ?? null, { key: "nextRelease", stale: 1_800_000 })
+  const nextAt = next.data ? +new Date(next.data.time) : null
+  useFocusEffect(useCallback(() => {
+    if (nextAt === null) return
+    const t = setInterval(() => { if (Date.now() > nextAt && AppState.currentState === "active") void next.reload() }, 15_000)  // a look at the clock, nothing asked until it is out
+    return () => clearInterval(t)
+  }, [nextAt, next.reload]))
 
   const list = accounts.data?.accounts ?? []
   const { mode, filter, demo } = useScope()
-  const every = trades.data ?? []
-  const all = every.filter((t) => inScope(t, mode, filter, demo))  // everything below follows the chosen accounts
-  const st = journalStats(all)
+  const every = useMemo(() => trades.data ?? [], [trades.data])
+  const all = useMemo(() => every.filter((t) => inScope(t, mode, filter, demo)), [every, mode, filter, demo])  // everything below follows the chosen accounts
+  const st = useMemo(() => journalStats(all), [all])
+  const curve = useMemo(() => (all.length > 1 ? { points: equityPoints(all), labels: equityLabels(all) } : null), [all])
   const picked = mode !== "real" || filter.length > 0
   const today = picked ? st.today : list.filter((a) => !a.is_demo || demo).reduce((sum, a) => sum + (a.prop?.today ?? 0), 0) || st.today
   const first = (user?.name || user?.email || "").split(/[ @]/)[0]
   const hour = new Date().getHours()
   const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening"
-  const unread = notices.data?.unread ?? 0
   const scopes = (rules.data?.scopes ?? []).filter((sc) => sc.meters.length > 0)
   const meters = scopes.flatMap((sc) => sc.meters.map((m) => ({ ...m, scope: scopes.length > 1 ? sc.scope : undefined }))).slice(0, 5)
   useEffect(() => {  // keep the home-screen widget current (only in builds that contain it)
@@ -73,7 +81,7 @@ export default function Home() {
   }, [trades.data])
   const sync = useAutoSync(list, () => { void trades.refresh(); void accounts.refresh() })  // opening Home, coming back to it or to the app brings the MetaTrader accounts' new trades in
   const { fresh, done } = useNewBadges(every)
-  const refresh = () => { void Promise.all([sync(true).catch(() => null), accounts.refresh(), trades.refresh(), notices.refresh(), next.refresh(), rules.refresh(), watch.refresh(), movers.refresh()]).then(() => showToast("Synced just now")) }
+  const refresh = () => { void Promise.all([sync(true).catch(() => null), accounts.refresh(), trades.refresh(), refreshUnread(), next.refresh(), rules.refresh(), watch.refresh(), movers.refresh()]).then(() => showToast("Synced just now")) }
   // a guard rail that gets worse is felt as well as seen: a double tap for "close to the limit", a firm warning for "limit reached"
   const worst = meters.some((m) => m.state === "breached") ? 2 : meters.some((m) => m.state === "warn") ? 1 : 0
   const worstBefore = useRef<number | null>(null)
@@ -115,7 +123,7 @@ export default function Home() {
         {today !== 0 ? <LinearGradient pointerEvents="none" colors={[`${tone(today)}${today > 0 ? "26" : "1c"}`, "transparent"]} start={{ x: 0, y: 0 }} end={{ x: 0.9, y: 1 }} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, borderRadius: 20 }} /> : null}
         <Row style={{ gap: 9, marginBottom: 4 }}><IconChip icon="today" color={tone(today === 0 ? 1 : today)} size={24} /><Muted>{picked ? "Today · selected accounts" : "Today"}</Muted></Row>
         {!accounts.loaded && !trades.loaded ? <Loading /> : <CountUp value={today} format={(n) => money(n, "USD", true)} style={{ color: tone(today), fontSize: 38, fontWeight: "800", letterSpacing: -1.2 }} />}
-        <View style={{ marginTop: 10 }}>{all.length > 1 ? <Curve points={equityPoints(all)} height={100} format={(n) => money(n, "USD", true)} labels={equityLabels(all)} /> : <Muted>Your equity curve appears after your first trades.</Muted>}</View>
+        <View style={{ marginTop: 10 }}>{curve ? <Curve points={curve.points} height={100} format={usdSigned} labels={curve.labels} /> : <Muted>Your equity curve appears after your first trades.</Muted>}</View>
         {all.length > 0 ? <Row style={{ justifyContent: "space-between", marginTop: 6 }}><Muted>All time</Muted><Text style={{ color: tone(st.net), fontSize: 13, fontWeight: "800" }}>{money(st.net, "USD", true)}</Text></Row> : null}
       </Card>
 

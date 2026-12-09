@@ -1,10 +1,11 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react"
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { AppState } from "react-native"
-import { api, forgetSession, googleSignIn, login as apiLogin, register as apiRegister, restoreSession, setUnauthorizedHandler, verifyCode as apiVerify, type CodeChallenge, type User } from "./api"
+import { api, forgetSession, googleSignIn, login as apiLogin, register as apiRegister, restoreSession, savedUser, saveUser, setUnauthorizedHandler, verifyCode as apiVerify, type CodeChallenge, type User } from "./api"
 import { stopLiveNotification } from "./liveservice"
 import { setBackOnlineHandler } from "./net"
 import { flushOutbox, resetOutbox, takeFailed } from "./outbox"
 import { unregisterPush } from "./push"
+import { clearQueries } from "./query"
 import { setOwner, wipeAll } from "./store"
 import { showToast } from "./toast"
 
@@ -23,7 +24,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [ready, setReady] = useState(false)
 
-  const put = useCallback((u: User | null) => { setOwner(u?.id ?? null); setUser(u) }, [])  // the saved copies belong to this member
+  const owner = useRef<number | null>(null)
+  const put = useCallback((u: User | null) => {  // the saved copies belong to this member
+    const id = u?.id ?? null
+    if (id !== owner.current) { owner.current = id; clearQueries() }  // what was loaded for someone else is never shown
+    setOwner(id); setUser(u)
+    if (u) void saveUser(u)
+  }, [])
   const clear = useCallback(() => { void forgetSession(); void wipeAll(); void resetOutbox(); put(null) }, [put])
 
   useEffect(() => {
@@ -31,6 +38,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setBackOnlineHandler(() => { void sendWaiting() })
     ;(async () => {
       if (await restoreSession()) {
+        const known = await savedUser()
+        if (known) {  // open at once as the member last seen, and check the session behind it: a 401 signs out (the handler above), no connection keeps what is known
+          put(known); setReady(true)
+          api.me().then((u) => { if (owner.current === known.id) put(u) }).catch(() => { /* a 401 has signed out already */ })
+          return
+        }
         try { put(await api.me()) } catch { /* a 401 already cleared it; a network error leaves the phone on the sign-in screen */ }
       }
       setReady(true)

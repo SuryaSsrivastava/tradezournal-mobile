@@ -1,43 +1,39 @@
 import { Ionicons } from "@expo/vector-icons"
 import * as Notifications from "expo-notifications"
 import { Tabs } from "expo-router"
-import { useEffect, useState } from "react"
+import { useEffect } from "react"
 import { Alert, AppState, Linking, type ColorValue } from "react-native"
-import { api } from "../../src/api"
-import { registerForPush } from "../../src/push"
+import { autoRegisterPush } from "../../src/push"
 import { useT } from "../../src/i18n"
 import { TabBar } from "../../src/tabbar"
+import { refreshUnread, setUnread, useUnread } from "../../src/unread"
 import { colors } from "../../src/theme"
 
 type IconName = React.ComponentProps<typeof Ionicons>["name"]
 const icon = (name: IconName, focused: IconName) => ({ color, focused: f, size }: { color: ColorValue; focused: boolean; size: number }) => <Ionicons name={f ? focused : name} size={size} color={color as string} />
 
 export default function TabsLayout() {
-  const [unread, setUnread] = useState(0)
+  const unread = useUnread()
   const t = useT()
 
-  // the number on the Alerts tab: now, every minute while the app is open, and whenever a notification arrives
+  // the number of unread alerts (this tab's badge, and the bell on Home): now, every minute while the app is open, and whenever a notification arrives
   useEffect(() => {
-    let alive = true
-    const look = () => { api.notices(1).then((r) => alive && setUnread(r.unread)).catch(() => {}) }
+    const look = () => { void refreshUnread() }
     look()
     const t = setInterval(() => { if (AppState.currentState === "active") look() }, 60_000)
     const sub = Notifications.addNotificationReceivedListener(look)
     const app = AppState.addEventListener("change", (s) => { if (s === "active") look() })
-    return () => { alive = false; clearInterval(t); sub.remove(); app.remove() }
+    return () => { clearInterval(t); sub.remove(); app.remove(); setUnread(0) }  // signed out: the next member starts from nothing
   }, [])
 
-  // turn push on for this phone unless the member switched it off in Settings
+  // turn push on for this phone unless the member switched it off in Settings (the server is told only when something changed, see src/push.ts)
   useEffect(() => {
-    api.prefs().then(async (p) => {
-      if (p.push === false) return
-      const r = await registerForPush()
-      if (!r.ok && !/simulator|Expo Go/.test(r.message)) {  // say why instead of failing quietly: a phone that never registers gets no notifications at all
-        Alert.alert("Notifications are not reaching this phone", r.message, [
-          { text: "Later", style: "cancel" },
-          { text: "Open settings", onPress: () => { void Linking.openSettings() } },
-        ])
-      }
+    autoRegisterPush().then((message) => {
+      if (!message) return
+      Alert.alert("Notifications are not reaching this phone", message, [  // say why instead of failing quietly: a phone that never registers gets no notifications at all
+        { text: "Later", style: "cancel" },
+        { text: "Open settings", onPress: () => { void Linking.openSettings() } },
+      ])
     }).catch(() => {})
   }, [])
 

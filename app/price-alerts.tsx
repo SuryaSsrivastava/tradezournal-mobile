@@ -14,8 +14,8 @@ const guess = (q: MarketQuote | undefined) => (q?.price != null ? String(q.price
 
 export default function PriceAlerts() {
   const router = useRouter()
-  const quotes = useLoad(() => api.quotes(), { every: 20_000 })
-  const alerts = useLoad(() => api.priceAlerts(), { every: 30_000 })
+  const quotes = useLoad(() => api.quotes(), { every: 20_000, key: "quotes" })
+  const alerts = useLoad(() => api.priceAlerts(), { every: 30_000, key: "priceAlerts" })
   const [find, setFind] = useState("")
   const [symbol, setSymbol] = useState<string | null>(null)
   const [dir, setDir] = useState<"above" | "below">("above")

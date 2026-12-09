@@ -12,8 +12,8 @@ import { OfferTile } from "../src/offer"
 import { colors } from "../src/theme"
 import { Button, Card, ErrorNote, Field, Label, Loading, Muted, Pill, Row, Screen } from "../src/ui"
 import { usePrivacy } from "../src/privacy"
+import { listPrice, shortDate } from "../src/format"
 
-const date = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" }) : "")
 const PRODUCTS: { id: ProductId; name: string; color: string; includes: string[] }[] = [
   { id: "copy", name: "Copy trading", color: colors.blue, includes: ["Copy trades between your accounts, instantly", "Lot sizing, stops and targets copied"] },
   { id: "journal", name: "Journaling", color: colors.green, includes: ["Every trade journaled automatically", "Dashboard, analytics and live trades", "Notes, price alerts, calendar, leaderboard"] },
@@ -25,9 +25,9 @@ export const planName = (plan: string) => (plan === "none" ? "No plan" : plan.sp
 export default function Plans() {
   usePrivacy()
   const router = useRouter()
-  const price = useLoad(() => api.pricing())
-  const usage = useLoad(() => api.planUsage())
-  const sub = useLoad(() => api.subscription())
+  const price = useLoad(() => api.pricing(), { key: "pricing" })
+  const usage = useLoad(() => api.planUsage(), { key: "planUsage" })
+  const sub = useLoad(() => api.subscription(), { key: "subscription" })
   const [yearly, setYearly] = useState(true)
   const [size, setSize] = useState<Partial<Record<ProductId, number>>>({})
   const [busy, setBusy] = useState<string | null>(null)
@@ -43,7 +43,7 @@ export default function Plans() {
   const subs: SubscriptionInfo[] = sub.data?.subscriptions ?? (sub.data?.subscription ? [sub.data.subscription] : [])
   const cur = price.data?.currency ?? "USD"
   const days = price.data?.trial_days ?? 0
-  const money = (v: number) => (cur === "INR" ? `₹${Math.round(v).toLocaleString("en-IN")}` : `$${v % 1 === 0 ? v : v.toFixed(2)}`)
+  const money = (v: number) => listPrice(v, cur)
   const eliteHeld = held.find((p) => p.product === "elite" && !p.trial)
   const bestOff = Math.max(0, ...Object.values(price.data?.products ?? {}).flatMap((x): { monthly?: number; yearly?: number; list?: number }[] => x?.tiers ?? (x ? [x] : [])).flatMap((t) => (t.list ? [t.monthly ?? 0, t.yearly ?? 0].map((v) => Math.round((1 - v / t.list!) * 100)) : [])))  // the biggest discount on offer, as on the website
 
@@ -94,12 +94,12 @@ export default function Plans() {
       setBusy(null)
     }
   }
-  const stop = (s: SubscriptionInfo) => Alert.alert(`Cancel ${s.label ?? planName(s.plan)}?`, `It stays until ${date(s.access_until) || "the end of the period you paid for"}, then it does not renew.`, [
+  const stop = (s: SubscriptionInfo) => Alert.alert(`Cancel ${s.label ?? planName(s.plan)}?`, `It stays until ${shortDate(s.access_until) || "the end of the period you paid for"}, then it does not renew.`, [
     { text: "Keep it", style: "cancel" },
     { text: "Cancel renewal", style: "destructive", onPress: async () => { setBusy(`cancel:${s.plan}`); try { await api.cancelSubscription(s.plan); await sub.refresh() } catch (e) { setError(e instanceof Error ? e.message : "Could not cancel.") } finally { setBusy(null) } } },
   ])
 
-  if (!CAN_SELL) return <Screen padTop={false}><Card><Label>Your plan</Label><Text style={{ color: colors.text, fontSize: 20, fontWeight: "800" }}>{planName(current)}</Text><Muted style={{ marginTop: 4 }}>{usage.data?.ends_on ? `Active until ${date(usage.data.ends_on)}.` : "Manage your plan on tradezournal.com."}</Muted></Card></Screen>
+  if (!CAN_SELL) return <Screen padTop={false}><Card><Label>Your plan</Label><Text style={{ color: colors.text, fontSize: 20, fontWeight: "800" }}>{planName(current)}</Text><Muted style={{ marginTop: 4 }}>{usage.data?.ends_on ? `Active until ${shortDate(usage.data.ends_on)}.` : "Manage your plan on tradezournal.com."}</Muted></Card></Screen>
 
   return (
     <Screen padTop={false} refreshing={price.refreshing} onRefresh={() => { void price.refresh(); void usage.refresh(); void sub.refresh() }}>
@@ -114,11 +114,11 @@ export default function Plans() {
         <Card>
           <Label>Your plan</Label>
           <Text style={{ color: colors.text, fontSize: 24, fontWeight: "800" }}>{planName(current)}</Text>
-          {held.map((p) => <Muted key={p.product} style={{ marginTop: 4 }}>{p.label}{p.accounts ? ` · ${p.accounts} accounts` : ""}{p.trial ? " · free trial" : ""}{p.expires_at ? ` · until ${date(p.expires_at)}` : ""}</Muted>)}
+          {held.map((p) => <Muted key={p.product} style={{ marginTop: 4 }}>{p.label}{p.accounts ? ` · ${p.accounts} accounts` : ""}{p.trial ? " · free trial" : ""}{p.expires_at ? ` · until ${shortDate(p.expires_at)}` : ""}</Muted>)}
           {!held.length ? <Muted style={{ marginTop: 4 }}>{usage.data?.trial_open && days ? `Try any plan free for ${days} days, once.` : "Choose a plan to keep using TradeZournal; everything you made is kept."}</Muted> : null}
           {subs.filter((s) => ["active", "past_due"].includes(s.status)).map((s) => (
             <View key={s.id} style={{ marginTop: 12 }}>
-              <Muted>{s.label ?? planName(s.plan)}: {s.cancel_requested ? `not renewing, stays until ${date(s.access_until)}` : `${money(s.amount)} ${s.period === "yearly" ? "a year" : "a month"} · next payment ${date(s.next_charge_at)}`}{s.status === "past_due" ? " · PAYMENT FAILED" : ""}</Muted>
+              <Muted>{s.label ?? planName(s.plan)}: {s.cancel_requested ? `not renewing, stays until ${shortDate(s.access_until)}` : `${money(s.amount)} ${s.period === "yearly" ? "a year" : "a month"} · next payment ${shortDate(s.next_charge_at)}`}{s.status === "past_due" ? " · PAYMENT FAILED" : ""}</Muted>
               {!s.cancel_requested ? <View style={{ marginTop: 8 }}><Button tone="ghost" onPress={() => stop(s)} busy={busy === `cancel:${s.plan}`}>{`Cancel ${s.label ?? planName(s.plan)}`}</Button></View> : null}
             </View>
           ))}

@@ -1,7 +1,7 @@
 import { ActivityIndicator, BrandMark, BrandWord } from "./brand"
-import { Animated, Image, KeyboardAvoidingView, Pressable, RefreshControl, StyleSheet, Text, TextInput, View, type StyleProp, type ViewStyle } from "react-native"
+import { Animated, Image, KeyboardAvoidingView, Pressable, RefreshControl, SectionList, StyleSheet, Text, TextInput, View, type SectionListData, type SectionListRenderItem, type StyleProp, type ViewStyle } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
-import { useRef, type MutableRefObject, type ReactNode } from "react"
+import { useMemo, useRef, type ComponentType, type MutableRefObject, type ReactElement, type ReactNode } from "react"
 import { Ambient, Glass, Rise, Skeleton } from "./fx"
 import { colors, currentScheme, radius, themed } from "./theme"
 
@@ -26,6 +26,35 @@ export function Screen({ children, refreshing, onRefresh, scroll = true, padTop 
   )
 }
 
+type ListProps<T, S> = { sections: SectionListData<T, S>[]; renderItem: SectionListRenderItem<T, S>; keyExtractor: (item: T, index: number) => string; renderSectionHeader?: (info: { section: SectionListData<T, S> }) => ReactElement | null }
+
+/**
+ * Screen for a long list: the same background, padding and pull to refresh, but its rows are drawn only as they scroll into view (a SectionList) instead of all at once. What goes above
+ * the rows is `header`, below them `footer`; a list with no sections shows `header` and `footer` alone. `scrollTo` works as on Screen.
+ */
+export function ListScreen<T, S = object>({ header, footer, refreshing, onRefresh, padTop = true, scrollTo, avoid = true, ...list }: ListProps<T, S> & { header?: ReactElement | null; footer?: ReactElement | null; avoid?: boolean; refreshing?: boolean; onRefresh?: () => void; padTop?: boolean; scrollTo?: MutableRefObject<((windowY: number) => void) | null> }) {
+  const insets = useSafeAreaInsets()
+  const y = useRef(new Animated.Value(0)).current
+  const ref = useRef<SectionList<T, S> | null>(null)
+  const offset = useRef(0)
+  if (scrollTo) scrollTo.current = (windowY) => ref.current?.getScrollResponder()?.scrollTo({ y: Math.max(0, offset.current + windowY - insets.top - 70), animated: true })
+  const pad = { paddingTop: padTop ? insets.top + 8 : 0, paddingHorizontal: 16, paddingBottom: 32 }
+  const onScroll = useMemo(() => Animated.event([{ nativeEvent: { contentOffset: { y } } }], { useNativeDriver: true, listener: (e: unknown) => { offset.current = (e as { nativeEvent: { contentOffset: { y: number } } }).nativeEvent.contentOffset.y } }), [y])
+  return (
+    <KeyboardAvoidingView enabled={avoid} behavior="padding" style={s.screen}>
+      <Ambient scrollY={y} />
+      <AnimatedSectionList ref={(r: unknown) => { ref.current = r as SectionList<T, S> | null }} style={{ flex: 1 }} contentContainerStyle={pad} keyboardShouldPersistTaps="handled" scrollEventThrottle={16}
+        stickySectionHeadersEnabled={false} initialNumToRender={12} maxToRenderPerBatch={10} windowSize={9} {...list}
+        ListHeaderComponent={header ?? undefined} ListFooterComponent={footer ?? undefined}
+        onScroll={onScroll}
+        refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={colors.green} colors={[colors.green]} progressBackgroundColor={colors.card} /> : undefined} />
+    </KeyboardAvoidingView>
+  )
+}
+
+// the generic section and row types are checked on ListScreen's own props above; Animated's wrapper cannot carry them through
+const AnimatedSectionList = Animated.SectionList as unknown as ComponentType<Record<string, unknown> & { ref?: (r: unknown) => void }>
+
 /** The TradeZournal symbol and wordmark. `size` is the height of the symbol; `mark` shows the symbol alone. */
 export function Brand({ size = 34, mark = false, on }: { size?: number; mark?: boolean; on?: "dark" | "light" }) {  // `on`: the kind of background it sits on, when that is not the theme (a picture to share is always dark)
   const light = (on ?? currentScheme()) === "light"
@@ -48,7 +77,8 @@ export const Title = ({ children, sub, right, brand }: { children: ReactNode; su
   </View>
 )
 
-export const Card = ({ children, style, delay = 0 }: { children: ReactNode; style?: StyleProp<ViewStyle>; delay?: number }) => <Rise delay={delay}><Glass style={style}>{children}</Glass></Rise>
+/** A card that rises in as it appears; `still` for one that should not (a row far down a long list). */
+export const Card = ({ children, style, delay = 0, still }: { children: ReactNode; style?: StyleProp<ViewStyle>; delay?: number; still?: boolean }) => (still ? <Glass style={style}>{children}</Glass> : <Rise delay={delay}><Glass style={style}>{children}</Glass></Rise>)
 
 export const Label = ({ children }: { children: ReactNode }) => <Text style={s.label}>{children}</Text>
 

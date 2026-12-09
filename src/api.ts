@@ -7,6 +7,7 @@ import * as WebBrowser from "expo-web-browser"
 import { Platform } from "react-native"
 import { DEFAULT_API_URL } from "./config"
 import { markOffline } from "./net"
+import { markAllStale } from "./query"
 
 // ---- types: the parts of the TradeZournal API this app reads --------------------------------------------------------------------------------------------------------------------
 
@@ -28,6 +29,8 @@ export type Account = {
     target?: { amount: number; gained: number; progress: number; hit: boolean } | null
   } | null
   starting_balance?: number; rules?: PropRules; last_sync_at?: string | null; last_error?: string; trades_synced?: number; currency?: string | null
+  /** How many trades the account has in the journal (a server older than this field leaves it out). */
+  trade_count?: number
 }
 export type LivePosition = { id: string; symbol: string; side: "Long" | "Short"; volume: number | null; open_price: number | null; price: number | null; stop: number | null; target: number | null; profit: number; swap: number | null; opened_at: string | null; comment?: string }
 export type LiveView = { state: "starting" | "live" | "error" | "unsupported" | "ended"; message?: string; positions?: LivePosition[]; balance?: number | null; equity?: number | null; currency?: string; floating?: number; at?: string }
@@ -42,7 +45,6 @@ export type PropRules = { daily_loss_pct?: number; max_dd_pct?: number; trailing
 export const isMt5 = (a: { kind: string }) => a.kind === "mt5" || a.kind === "metaapi"
 
 export type NewAccount = { name: string; kind: "manual" | "mt5"; starting_balance: number; is_prop: boolean; is_demo?: boolean; rules?: PropRules; broker?: "mt5"; login?: string; mt_password?: string; server?: string; platform?: "mt4" | "mt5" }
-export type PlanInfo = { label: string; tagline: string; strategies: number | null; forward_tests: number | null; replay_sessions: number | null; ai_requests: number | null; connected_accounts: number | null; replay_screenshots: boolean; live_positions: boolean; premium_models: boolean; support: string }
 export type PriceTier = { accounts: number; monthly: number; yearly: number; list?: number; billed_yearly?: number }
 export type ProductPrice = { label: string; tagline: string; tiers?: PriceTier[]; monthly?: number; yearly?: number; list?: number; billed_yearly?: number; accounts?: number | null; ai_credits?: number | null }
 export type Pricing = { currency: "USD" | "INR"; products: Partial<Record<ProductId, ProductPrice>>; trial_days?: number; offer: { label: string; ends_at: string | null } | null }
@@ -132,6 +134,16 @@ export async function saveServer(url: string) {
 export async function forgetSession() {
   token = null
   try { await SecureStore.deleteItemAsync(TOKEN_KEY) } catch { /* nothing stored */ }
+  try { await SecureStore.deleteItemAsync(USER_KEY) } catch { /* nothing stored */ }
+}
+
+const USER_KEY = "tz.user"
+/** The signed-in member as last heard from the server, so the app opens at once (and with no connection) while the session is checked in the background. */
+export async function savedUser(): Promise<User | null> {
+  try { const v = await SecureStore.getItemAsync(USER_KEY); return v ? (JSON.parse(v) as User) : null } catch { return null }
+}
+export async function saveUser(u: User): Promise<void> {
+  try { await SecureStore.setItemAsync(USER_KEY, JSON.stringify(u)) } catch { /* the next start waits for the server instead */ }
 }
 
 const INSTALL_KEY = "tz.install"
@@ -153,7 +165,7 @@ const DEVICE_NAME = (Device.deviceName || Device.modelName || "").replace(/[^\x2
 let phone: Promise<string> | null = null
 /** Which phone this is, the same after the app is reinstalled (unlike the install id): Android's id for this app, which only a factory reset changes, or on iOS the id Apple gives the
  * app. Only a hash leaves the phone. The server uses it to replace this phone's earlier entries after a reinstall, never to trust it; "" when the phone gives none. */
-function phoneId(): Promise<string> {
+export function phoneId(): Promise<string> {
   phone ??= (async () => {
     try {
       const raw = Platform.OS === "android" ? Application.getAndroidId() : Platform.OS === "ios" ? await Application.getIosIdForVendorAsync() : null
@@ -192,9 +204,13 @@ export async function request<T>(path: string, init: RequestInit = {}, auth = tr
     try { const j = await res.json(); if (typeof j.detail === "string") detail = j.detail } catch { /* not JSON */ }
     throw new ApiError(res.status, detail)
   }
+  if (init.method && init.method !== "GET" && !READS.test(path)) markAllStale()  // a change: what the screens hold may be out of date now
   if (res.status === 204) return undefined as T
   return (await res.json()) as T
 }
+
+/** The requests sent with POST that only read (a screen, a suggestion): they change nothing on the server. */
+const READS = /^\/(screener\/(query|chat)|suggest)\b/
 
 async function startSession(r: { user: User; access_token: string }): Promise<User> {
   token = r.access_token
@@ -289,6 +305,8 @@ export const api = {
   updateAccountPassword: (id: number, password: string) => request<unknown>(`/accounts/${id}/password`, { method: "PUT", body: JSON.stringify({ password }) }),
   syncAccount: (id: number, auto = false) => request<{ added: number; error: string | null; connecting?: boolean; skipped?: boolean }>(`/accounts/${id}/sync?auto=${auto}`, { method: "POST" }),
   accountLive: (id: number) => request<LiveView>(`/accounts/${id}/live`),
+  /** Whether a trade is open on the account now, from what the server last read (it asks MetaTrader for nothing): null when that cannot be known. */
+  accountPeek: (id: number) => request<{ open: boolean | null }>(`/accounts/${id}/live/peek`),
   copyOverview: () => request<CopyOverview>("/admin/copy"),
   copyCreateMany: (b: { master_id: number; follower_ids: number[]; mode: string; value: number; max_lot: number }) => request<{ links: CopyLink[]; skipped: number[]; sync: { ok: boolean; problems: string[] } }>("/admin/copy/bulk", { method: "POST", body: JSON.stringify({ ...b, copy_sltp: true, symbol_map: {} }) }),
   copyUpdate: (id: number, b: CopyPatch) => request<CopyLink>(`/admin/copy/${id}`, { method: "PATCH", body: JSON.stringify(b) }),
@@ -317,6 +335,7 @@ export const api = {
   investOrders: () => request<{ orders: InvestOrder[] }>("/invest/orders"),
   investChart: (symbol: string) => request<{ symbol: string; history: [number, number][] }>(`/invest/chart/${encodeURIComponent(symbol)}`),
   journalTrades: (limit = 300) => request<JournalTrade[]>(`/journal/trades?limit=${limit}`),
+  journalTrade: (id: number) => request<JournalTrade>(`/journal/trades/${id}`),
   addJournalTrade: (b: NewTrade) => request<JournalTrade>("/journal/trades", { method: "POST", body: JSON.stringify(b) }),
   editJournalTrade: (id: number, b: TradeEdit) => request<JournalTrade>(`/journal/trades/${id}`, { method: "PATCH", body: JSON.stringify(b) }),
   addTradeShot: (id: number, b: { image: string; thumb: string; caption: string }) => request<ManualShot>(`/journal/trades/${id}/shots`, { method: "POST", body: JSON.stringify(b) }),
@@ -339,7 +358,6 @@ export const api = {
   tradeShotImage: (id: number) => request<{ image: string }>(`/journal/shots/${id}/image`),
   journalTradeShots: (id: number) => request<ReplayShot[]>(`/journal/trades/${id}/screenshots`),
   replayShotImage: (id: number) => request<{ image: string }>(`/replay/screenshots/${id}/image`),
-  plans: () => request<Record<string, PlanInfo>>("/plans", {}, false),
   pricing: () => request<Pricing>("/plans/pricing", {}, false),
   subscription: () => request<{ subscription: SubscriptionInfo | null; subscriptions?: SubscriptionInfo[] }>("/plans/subscription"),
   subscribe: (plan: ProductId, period: "monthly" | "yearly", coupon = "", accounts: number | null = null) => request<{ subscription: SubscriptionInfo; checkout: { subscription_session_id: string; mode: string } }>("/plans/subscribe", { method: "POST", body: JSON.stringify({ plan, period, coupon, accounts }) }),

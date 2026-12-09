@@ -1,12 +1,12 @@
 import { ActivityIndicator } from "../../src/brand"
 import { Ionicons } from "@expo/vector-icons"
 import { useRouter } from "expo-router"
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { Alert, Dimensions, KeyboardAvoidingView, LayoutAnimation, Modal, Pressable, ScrollView, Text, TextInput, View } from "react-native"
 import { useAuth } from "../../src/auth"
 import { api, ApiError, type LlmModel, type Market, type ScreenResult, type ScreenRow, type ScreenSpec } from "../../src/api"
 import { Press } from "../../src/fx"
-import { quote } from "../../src/format"
+import { pct, quote } from "../../src/format"
 import { useLoad } from "../../src/hooks"
 import { AiReply, AskBubble, parseReply, specChips } from "../../src/answer"
 import { AllowanceBanner } from "../../src/upgrade"
@@ -19,7 +19,7 @@ import { SwipeRow } from "../../src/swipe"
 import { useHint } from "../../src/swipehint"
 import { showToast } from "../../src/toast"
 import { PortfolioView } from "../../src/portfolio"
-import { Button, Card, Empty, ErrorNote, Label, Loading, Muted, Pill, Row, Screen, Title, tone } from "../../src/ui"
+import { Button, Card, Empty, ErrorNote, Label, ListScreen, Loading, Muted, Pill, Row, Title, tone } from "../../src/ui"
 
 const MARKETS: [Market, string, string][] = [["nse", "m_nse", "INR"], ["us", "m_us", "USD"], ["crypto", "m_crypto", "USD"], ["forex", "m_forex", ""]]  // the middle one is the key of its translated name
 const SORTS: [string, string, { field: string; dir: "asc" | "desc" }][] = [
@@ -31,6 +31,7 @@ const SORTS: [string, string, { field: string; dir: "asc" | "desc" }][] = [
 const IDEAS = ["idea1", "idea2", "idea3", "idea4"]  // what to try first
 const FOLLOW = ["f1", "f2", "f3", "f4"]  // what to try next, once there is an answer
 type Rule = { field: string; label: string; op: "gt" | "lt"; value: number }
+const PAGE = 40  // rows asked for at a time
 type Turn = { role: "user" | "assistant"; text: string; spec?: ScreenSpec }
 // what the screener holds for this run of the app: the screen is drawn again when the theme changes, and the conversation must survive that
 const kept: Record<string, unknown> = {}
@@ -40,7 +41,6 @@ function useKept<T>(key: string, init: T) {
   const setKept = useCallback((x: T | ((p: T) => T)) => set((p) => { const n = typeof x === "function" ? (x as (p: T) => T)(p) : x; kept[key] = n; return n }), [key])
   return [v, setKept] as const
 }
-const pct = (n: number | null | undefined) => (n == null ? "-" : `${n >= 0 ? "+" : ""}${n.toFixed(2)}%`)
 
 /** The Screener and the Portfolio share this tab: a switch at the top of each. The Screener's Watchlist button opens the portfolio's watchlist. */
 export default function Markets() {
@@ -66,7 +66,6 @@ function Screener({ switcher, openWatchlist }: { switcher: ReactNode; openWatchl
   const [sort, setSort] = useState("top")
   const [text, setText] = useState("")
   const [search, setSearch] = useState("")
-  const [size, setSize] = useState(40)
   // the manual filters: rules on a number (P/E under 20) and sectors, which need no AI
   const [rules, setRules] = useKept<Rule[]>("rules", [])
   const [sectorSel, setSectorSel] = useKept<string[]>("sectors", [])
@@ -74,7 +73,6 @@ function Screener({ switcher, openWatchlist }: { switcher: ReactNode; openWatchl
   const manual = useMemo(() => [...rules.map((x) => ({ field: x.field, op: x.op, value: x.value })), ...(sectorSel.length ? [{ field: "sector", op: "in", value: sectorSel.map((x) => x.toLowerCase()) }] : [])], [rules, sectorSel])
   const manualKey = JSON.stringify(manual)
   useEffect(() => { const t = setTimeout(() => setSearch(text.trim()), 350); return () => clearTimeout(t) }, [text])
-  useEffect(() => setSize(40), [market, sort, search, manualKey])
 
   // crypto and forex have no market cap: their default order is the server's own
   const by = SORTS.find((s) => s[0] === sort)![2]
@@ -94,10 +92,10 @@ function Screener({ switcher, openWatchlist }: { switcher: ReactNode; openWatchl
   const { lang, setLang } = useLang()  // the language of the app, spoken to the mic and asked for in the answers
   const [pickingLang, setPickingLang] = useState(false)
   const chooseLang = (l: Language) => { setLang(l); setPickingLang(false) }
-  const fieldNames = useLoad(() => api.screenFields(market), { deps: [market] })  // what each filter is called, for the chips
+  const fieldNames = useLoad(() => api.screenFields(market), { key: `screenFields:${market}` })  // what each filter is called, for the chips
   const labels = Object.fromEntries((fieldNames.data?.fields ?? []).map((f) => [f.key, f.label]))
   // the watchlist: the member's screened stocks, the same list as on the website (Portfolio, Watchlist)
-  const watch = useLoad(() => api.investWatchlist())
+  const watch = useLoad(() => api.investWatchlist(), { key: "watchlist" })
   const saved = useMemo(() => new Map((watch.data?.stocks ?? []).map((w) => [`${w.market}:${w.symbol}`, w.id])), [watch.data])
   const canWatch = market === "nse" || market === "us"  // the server keeps stocks of these two markets only
   const [adding, setAdding] = useState(false)
@@ -149,7 +147,7 @@ function Screener({ switcher, openWatchlist }: { switcher: ReactNode; openWatchl
   const sugKey = `${market}|${turns.length}|${lang.code}`
   useEffect(() => { setSugItems(null) }, [market, lang.code])
   useEffect(() => { if (!thinking) void refreshSug() }, [sugKey, thinking])  // eslint-disable-line react-hooks/exhaustive-deps
-  const models = useLoad(() => api.llmModels())
+  const models = useLoad(() => api.llmModels(), { key: "llmModels" })
   const choices = models.data?.available ? models.data.models : []
   const current = choices.find((m) => m.id === (model ?? models.data?.default))
   const [canVoice] = useState(() => voiceAvailable())
@@ -195,15 +193,39 @@ function Screener({ switcher, openWatchlist }: { switcher: ReactNode; openWatchl
   }
   const clearChat = () => { setTurns([]); setAnswer(null); setChatError(null); setSpent(null) }
 
-  const res = useLoad(() => api.screen(market, { filters: manual, sort: sortSpec, search }, 0, size), { deps: [market, sort, search, size, manualKey] })
+  // the list: its first page, then each "Show more" adds the next page after the rows already shown (nothing is asked for twice)
+  const screenKey = `screen:${market}:${sort}:${search}:${manualKey}`
+  const res = useLoad(() => api.screen(market, { filters: manual, sort: sortSpec, search }, 0, PAGE), { key: screenKey })
+  const [more, setMore] = useState<{ key: string; rows: ScreenRow[] }>({ key: screenKey, rows: [] })
+  const [loadingMore, setLoadingMore] = useState(false)
+  const listed = useMemo(() => {
+    const seen = new Set<string>()
+    return [...(res.data?.rows ?? []), ...(more.key === screenKey ? more.rows : [])].filter((r) => { const k = `${r.market}:${r.symbol}`; if (seen.has(k)) return false; seen.add(k); return true })
+  }, [res.data, more, screenKey])
+  const showMore = async () => {
+    const k = screenKey
+    setLoadingMore(true)
+    try {
+      const r = await api.screen(market, { filters: manual, sort: sortSpec, search }, listed.length, PAGE)
+      setMore((m) => (m.key === k ? { key: k, rows: [...m.rows, ...r.rows] } : { key: k, rows: r.rows }))
+    } catch (e) { showToast(e instanceof Error ? e.message : "Could not load more.", false) } finally { setLoadingMore(false) }
+  }
   const cur = MARKETS.find((m) => m[0] === market)![2]
-  const rows = answer ? answer.rows : res.data?.rows ?? []
+  const rows = answer ? answer.rows : listed
+  const toggle = useRef(toggleSaved)
+  toggle.current = toggleSaved
+  const onSave = useCallback((r: ScreenRow) => { void toggle.current(r) }, [])
+  const onOpen = useCallback((r: ScreenRow) => router.push(`/asset/${r.market}/${encodeURIComponent(r.symbol)}`), [router])
+  const sections = useMemo(() => (!answer && !res.loaded) || rows.length === 0 ? [] : [{ key: "rows", data: rows }], [answer, res.loaded, rows])
   const waiting = !answer && !res.loaded
   const showSorts = market !== "forex" && !answer
 
   return (
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
-    <Screen avoid={false} refreshing={res.refreshing} onRefresh={res.refresh}>
+    <ListScreen avoid={false} refreshing={res.refreshing} onRefresh={() => { setMore({ key: screenKey, rows: [] }); void res.refresh() }}
+      sections={sections} keyExtractor={(r: ScreenRow) => `${r.market}:${r.symbol}`}
+      renderItem={({ item: r, index: i }: { item: ScreenRow; index: number }) => <AssetRow r={r} cur={cur} still={i > 10} peek={canWatch && swipeHint.show && i === 0} onPeeked={i === 0 ? swipeHint.done : undefined} saved={canWatch ? saved.has(`${r.market}:${r.symbol}`) : undefined} onSave={canWatch ? onSave : undefined} onOpen={onOpen} />}
+      header={<>
       <Title brand sub={t("sub")} right={<Press onPress={openWatchlist}><View style={{ flexDirection: "row", alignItems: "center", gap: 6, borderWidth: 1, borderColor: colors.border, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 8 }}><Ionicons name="bookmark-outline" size={16} color={colors.text} /><Text style={{ color: colors.text, fontSize: 12, fontWeight: "700" }}>{t("watchlist")}</Text></View></Press>}>{t("tab_screener")}</Title>
       {switcher}
       <Row style={{ flexWrap: "wrap" }}>{MARKETS.map(([k, l]) => <Pill key={k} active={market === k} onPress={() => setMarket(k)} color={colors.blue}>{t(l)}</Pill>)}</Row>
@@ -278,13 +300,12 @@ function Screener({ switcher, openWatchlist }: { switcher: ReactNode; openWatchl
 
       {res.error ? <ErrorNote>{res.error}</ErrorNote> : null}
       {waiting ? <Loading /> : rows.length === 0 ? <Empty title={t("no_match")} text={t("try_other")} /> : (
-        <>
-          {canWatch && (answer || manual.length > 0) ? <View style={{ marginBottom: 10 }}><Button tone="ghost" busy={adding} onPress={() => void addAll()}>{t("wl_add_all")} · {(answer ? answer.matched ?? answer.total : res.data?.matched ?? rows.length) > 200 ? "200" : String(answer ? answer.matched ?? answer.total : res.data?.matched ?? rows.length)}</Button></View> : null}
-          {rows.map((r, i) => <AssetRow key={`${r.market}:${r.symbol}`} r={r} cur={cur} peek={canWatch && swipeHint.show && i === 0} onPeeked={swipeHint.done} saved={canWatch ? saved.has(`${r.market}:${r.symbol}`) : undefined} onSave={canWatch ? () => void toggleSaved(r) : undefined} onPress={() => router.push(`/asset/${r.market}/${encodeURIComponent(r.symbol)}`)} />)}
-          {answer ? <Muted style={{ textAlign: "center", marginTop: 8 }}>{answer.matched ?? answer.total} match{(answer.matched ?? answer.total) === 1 ? "" : "es"}{answer.total > rows.length ? ` · showing ${rows.length}` : ""}</Muted> : (res.data?.matched ?? res.data?.total ?? 0) > rows.length ? <View style={{ marginTop: 6 }}><Button tone="ghost" onPress={() => setSize((n) => n + 40)}>{t("show_more")}</Button></View> : <Muted style={{ textAlign: "center", marginTop: 8 }}>{(res.data?.matched ?? res.data?.total ?? 0) === 1 ? t("count1") : t("count", { n: res.data?.matched ?? res.data?.total ?? 0 })}</Muted>}
-        </>
+        canWatch && (answer || manual.length > 0) ? <View style={{ marginBottom: 10 }}><Button tone="ghost" busy={adding} onPress={() => void addAll()}>{t("wl_add_all")} · {(answer ? answer.matched ?? answer.total : res.data?.matched ?? rows.length) > 200 ? "200" : String(answer ? answer.matched ?? answer.total : res.data?.matched ?? rows.length)}</Button></View> : null
       )}
-    </Screen>
+      </>}
+      footer={waiting || rows.length === 0 ? null : (
+        answer ? <Muted style={{ textAlign: "center", marginTop: 8 }}>{answer.matched ?? answer.total} match{(answer.matched ?? answer.total) === 1 ? "" : "es"}{answer.total > rows.length ? ` · showing ${rows.length}` : ""}</Muted> : (res.data?.matched ?? res.data?.total ?? 0) > rows.length ? <View style={{ marginTop: 6 }}><Button tone="ghost" busy={loadingMore} onPress={() => void showMore()}>{t("show_more")}</Button></View> : <Muted style={{ textAlign: "center", marginTop: 8 }}>{(res.data?.matched ?? res.data?.total ?? 0) === 1 ? t("count1") : t("count", { n: res.data?.matched ?? res.data?.total ?? 0 })}</Muted>
+      )} />
     <View style={{ backgroundColor: `${colors.bg}f2`, borderTopWidth: 1, borderTopColor: colors.border, paddingHorizontal: 12, paddingTop: 8, paddingBottom: 8 }}>
       {voiceNote ? <Text style={{ color: colors.red, fontSize: 12, marginBottom: 6 }}>{voiceNote}</Text> : null}
       <Row style={{ gap: 18, marginBottom: 8 }}>
@@ -472,11 +493,12 @@ function ModelSheet({ open, models, selected, onPick, onClose }: { open: boolean
   )
 }
 
-function AssetRow({ r, cur, saved, peek, onPeeked, onSave, onPress }: { r: ScreenRow; cur: string; saved?: boolean; peek?: boolean; onPeeked?: () => void; onSave?: () => void; onPress: () => void }) {
+/** One row of the screener. Swipe right to save it to the watchlist (or take it off). The first rows rise in; `still` for the ones further down. Drawn again only when its own props change. */
+const AssetRow = memo(function AssetRow({ r, cur, saved, peek, onPeeked, onSave, onOpen, still }: { r: ScreenRow; cur: string; saved?: boolean; peek?: boolean; onPeeked?: () => void; onSave?: (r: ScreenRow) => void; onOpen: (r: ScreenRow) => void; still?: boolean }) {
   const t = useT()
   const body = (
-    <Pressable onPress={onPress}>
-      <Card style={{ paddingVertical: 12 }}>
+    <Pressable onPress={() => onOpen(r)}>
+      <Card still={still} style={{ paddingVertical: 12 }}>
         <Row style={{ justifyContent: "space-between" }}>
           <View style={{ flex: 1, paddingRight: 10 }}>
             <Row style={{ gap: 6 }}>
@@ -495,6 +517,6 @@ function AssetRow({ r, cur, saved, peek, onPeeked, onSave, onPress }: { r: Scree
   )
   // swipe right: add to the watchlist (or take it off, when it is already there)
   return onSave ? (
-    <SwipeRow peek={peek} onPeeked={onPeeked} right={{ label: saved ? t("wl_off") : t("wl_short"), icon: saved ? "bookmark" : "bookmark-outline", color: saved ? colors.red : colors.amber, run: onSave }}>{body}</SwipeRow>
+    <SwipeRow peek={peek} onPeeked={onPeeked} right={{ label: saved ? t("wl_off") : t("wl_short"), icon: saved ? "bookmark" : "bookmark-outline", color: saved ? colors.red : colors.amber, run: () => onSave(r) }}>{body}</SwipeRow>
   ) : body
-}
+})

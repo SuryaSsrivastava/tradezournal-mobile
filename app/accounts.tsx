@@ -4,7 +4,7 @@ import { Text, View } from "react-native"
 import { api, type Account } from "../src/api"
 import { money } from "../src/format"
 import { Press, Pulse, Rise } from "../src/fx"
-import { useLoad } from "../src/hooks"
+import { useLoad, useTradeCounts } from "../src/hooks"
 import { colors } from "../src/theme"
 import { Button, Card, Empty, ErrorNote, Loading, Muted, Row, Screen } from "../src/ui"
 import { usePrivacy } from "../src/privacy"
@@ -18,12 +18,12 @@ export default function Accounts() {
   usePrivacy()  // draws this screen again when amounts are hidden or shown, so no screen has to be rebuilt
   const router = useRouter()
   const accounts = useLoad(() => api.accounts(), { every: 60_000, cache: "accounts" })
-  const trades = useLoad(() => api.journalTrades(1000))
   const list = accounts.data?.accounts ?? []
-  const count = (id: number) => (trades.data ?? []).filter((t) => t.account_id === id).length
+  const counts = useTradeCounts(accounts.data?.accounts ?? null)  // each account's trades, from the server (an older server: counted here)
+  const count = (id: number) => counts.of(id) ?? 0
 
   return (
-    <Screen padTop={false} refreshing={accounts.refreshing} onRefresh={() => { void accounts.refresh(); void trades.refresh() }}>
+    <Screen padTop={false} refreshing={accounts.refreshing} onRefresh={() => { void accounts.refresh(); void counts.refresh() }}>
       <Rise><View style={{ marginBottom: 14 }}><Button onPress={() => router.push("/add-account")}>+  Add an account</Button></View></Rise>
       {accounts.error ? <ErrorNote>{accounts.error}</ErrorNote> : null}
       {!accounts.loaded ? <Loading /> : list.length === 0 ? <Empty title="No accounts yet" text="Add a manual journal account, or connect a MetaTrader account to bring your trades in automatically." /> : list.map((a, i) => {

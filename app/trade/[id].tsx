@@ -1,12 +1,13 @@
 import { useLocalSearchParams, useRouter } from "expo-router"
 import { useEffect, useState } from "react"
 import { Alert, Text, View } from "react-native"
-import { api, type JournalTrade } from "../../src/api"
+import { api, ApiError, type JournalTrade } from "../../src/api"
 import { enqueue, isOfflineError } from "../../src/outbox"
 import { showToast } from "../../src/toast"
 import { Heading, Stat } from "../../src/fx"
 import { fullTime, money, price } from "../../src/format"
 import { useLoad } from "../../src/hooks"
+import { peekQuery } from "../../src/query"
 import { pnlOf, rOf, splitLabels } from "../../src/journal"
 import { ShareSheet, type CardData } from "../../src/sharecard"
 import { TradeShots } from "../../src/shots"
@@ -18,12 +19,28 @@ import { rememberTradeSession, tradeSession } from "../../src/agent"
 import { ChecklistTicks, checksOf } from "../../src/checklist"
 import { VoiceJournal } from "../../src/voicejournal"
 
+/** One trade, from the server. Null when it is not (or no longer) the member's. A server older than the one-trade route answers 405: the journal is loaded and the trade found in it. */
+async function loadTrade(id: number): Promise<JournalTrade | null> {
+  try { return await api.journalTrade(id) } catch (e) {
+    if (e instanceof ApiError && e.status === 404) return null
+    if (e instanceof ApiError && e.status === 405) return (await api.journalTrades(1000)).find((x) => x.id === id) ?? null
+    throw e
+  }
+}
+
+/** The trade from a journal list this run (or a saved copy of one) already holds, so it shows before its own answer arrives (and with no connection). */
+const heldTrade = (id: number): JournalTrade | null => {
+  for (const k of ["trades500", "trades1000", "trades40"]) { const t = peekQuery<JournalTrade[]>(k)?.data?.find((x) => x.id === id); if (t) return t }
+  return null
+}
+
 export default function TradeDetail() {
   usePrivacy()  // draws this screen again when amounts are hidden or shown, so no screen has to be rebuilt
   const { id } = useLocalSearchParams<{ id: string }>()
   const router = useRouter()
-  const all = useLoad(() => api.journalTrades(1000), { cache: "trades1000", deps: [id] })
-  const t = all.data?.find((x) => x.id === Number(id)) ?? null
+  const one = useLoad(() => loadTrade(Number(id)), { key: `trade:${id}` })
+  const gone = one.loaded && !one.error && one.data === null  // the server says it is not in the journal
+  const t = one.data ?? (gone ? null : heldTrade(Number(id)))  // shown at once from the journal already loaded, while the trade itself is asked for (or when there is no connection)
   const [note, setNote] = useState("")
   const [setup, setSetup] = useState("")
   const [emotions, setEmotions] = useState("")
@@ -42,7 +59,7 @@ export default function TradeDetail() {
   }
   useEffect(() => {
     if (t) fill(t)
-  }, [t?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [t?.id, !!one.data]) // eslint-disable-line react-hooks/exhaustive-deps -- filled again when the trade's own answer replaces the journal's copy
   // the checklist as it is now, plus any line this trade was ticked on before it changed (so saving never loses one)
   const checklist = Array.from(new Set([...(rules.data?.checklist ?? []), ...(t?.checks?.done ?? [])]))
 
@@ -86,8 +103,8 @@ export default function TradeDetail() {
     } },
   ])
 
-  if (!all.loaded) return <Screen padTop={false}><Loading /></Screen>
-  if (!t) return <Screen padTop={false}>{all.error ? <ErrorNote>{all.error}</ErrorNote> : <Muted>This trade is no longer in your journal.</Muted>}</Screen>
+  if (!t && !one.loaded) return <Screen padTop={false}><Loading /></Screen>
+  if (!t) return <Screen padTop={false}>{one.error ? <ErrorNote>{one.error}</ErrorNote> : <Muted>This trade is no longer in your journal.</Muted>}</Screen>
   const p = pnlOf(t)
   const openCard = () => setCard({
     kicker: "Trade", title: `${t.side} ${t.symbol}`, sub: fullTime(t.opened_at), money: money(p, "USD", true), alt: `${rOf(t) >= 0 ? "+" : ""}${rOf(t).toFixed(2)}R`, sign: p,
@@ -121,7 +138,7 @@ export default function TradeDetail() {
         <Button tone="ghost" onPress={() => void askAgent()} busy={asking}>Ask the agent about this trade</Button>
       </Card>
 
-      <VoiceJournal tradeId={t.id} onSaved={(x) => { fill(x); void all.reload() }} />
+      <VoiceJournal tradeId={t.id} onSaved={(x) => { fill(x); void one.reload() }} />
 
       <View style={{ marginTop: 16 }}>
         {error ? <View style={{ marginBottom: 12 }}><ErrorNote>{error}</ErrorNote></View> : null}

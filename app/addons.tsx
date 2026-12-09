@@ -11,25 +11,25 @@ import { useLoad } from "../src/hooks"
 import { colors } from "../src/theme"
 import { Button, Card, ErrorNote, Label, Loading, Muted, Row, Screen } from "../src/ui"
 import { usePrivacy } from "../src/privacy"
+import { listPrice, shortDate } from "../src/format"
 
 const KEYS: [keyof AddonPack, string, string][] = [["ai_requests", "AI credits", "AI credit"], ["connected_accounts", "Connected accounts", "Connected account"]]
 const HELD: [string, string][] = [...KEYS.map(([k, name]) => [k as string, name] as [string, string]), ["strategies", "Saved strategies"]]  // every kind of credit a member can hold
-const date = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" }) : "")
 
 /** Extra AI credits (which also pay for trade explanations) and accounts on top of the plan, bought once. Elite members only; they last as long as the plan does and are used after the plan's own allowance. */
 export default function Addons() {
   usePrivacy()  // draws this screen again when amounts are hidden or shown, so no screen has to be rebuilt
   const router = useRouter()
-  const list = useLoad(() => api.addons())
+  const list = useLoad(() => api.addons(), { key: "addons" })
   const credits = useLoad(() => api.addonCredits())
-  const usage = useLoad(() => api.planUsage())
+  const usage = useLoad(() => api.planUsage(), { key: "planUsage" })
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [order, setOrder] = useState<number | null>(null)  // a payment page is open for this order
   const [done, setDone] = useState<string | null>(null)
 
   const cur = list.data?.currency ?? "USD"
-  const money = (v: number) => (cur === "INR" ? `₹${Math.round(v).toLocaleString("en-IN")}` : `$${v % 1 === 0 ? v : v.toFixed(2)}`)
+  const money = (v: number) => listPrice(v, cur)
   const paidPlan = !!usage.data && usage.data.plan === "elite" && !usage.data.lapsed && !(usage.data.products ?? []).some((p) => p.active && p.trial) // AI credits add-ons are for Elite
 
   const finish = async (label: string) => { setOrder(null); setDone(label); success(); await Promise.all([credits.refresh(), usage.refresh()]) }
@@ -99,7 +99,7 @@ export default function Addons() {
             {!usage.loaded ? <Loading /> : have.length === 0 ? <Muted>None yet. A pack adds credits that are used after your plan's own allowance runs out.</Muted> : have.map(([k, name], i) => (
               <Row key={k} style={{ justifyContent: "space-between", paddingVertical: 8, borderTopWidth: i ? 1 : 0, borderTopColor: `${colors.border}99` }}>
                 <Text style={{ color: colors.text, fontSize: 14, fontWeight: "600" }}>{nameOf(k, name)}</Text>
-                <View style={{ alignItems: "flex-end" }}><Text style={{ color: colors.green, fontSize: 15, fontWeight: "800" }}>{left(k)} left</Text>{credits.data?.credits[k]?.expires_at ? <Muted>until {date(credits.data.credits[k].expires_at)}</Muted> : null}</View>
+                <View style={{ alignItems: "flex-end" }}><Text style={{ color: colors.green, fontSize: 15, fontWeight: "800" }}>{left(k)} left</Text>{credits.data?.credits[k]?.expires_at ? <Muted>until {shortDate(credits.data.credits[k].expires_at)}</Muted> : null}</View>
               </Row>
             ))}
           </Card>

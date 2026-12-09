@@ -8,8 +8,8 @@ import { useScope } from "../src/scope"
 import { PlanNote } from "../src/upgrade"
 import { colors } from "../src/theme"
 import { Button, Card, ErrorNote, Field, Label, Muted, Pill, Row, Screen } from "../src/ui"
+import { parseNum } from "../src/format"
 
-const num = (s: string) => { const n = Number(s.trim().replace(",", ".")); return s.trim() !== "" && Number.isFinite(n) ? n : undefined }
 
 /** Add a trading account: a manual journal account (free, no connection) or a MetaTrader account that connects with a read-only investor password. */
 export default function AddAccount() {
@@ -34,11 +34,11 @@ export default function AddAccount() {
   const [done, setDone] = useState<{ text: string } | null>(null)
 
   const submit = async () => {
-    const bal = num(balance)
+    const bal = parseNum(balance)
     if (!name.trim()) return setError("Give the account a name.")
     if (!bal || bal <= 0) return setError("Enter the starting balance.")
     if (kind === "mt5" && !(login.trim() && password && server.trim())) return setError("MetaTrader needs the account number, the investor password and the server name.")
-    const rules: PropRules = prop ? { daily_loss_pct: num(daily), max_dd_pct: num(dd), trailing, target_pct: num(target), min_days: num(days) } : {}
+    const rules: PropRules = prop ? { daily_loss_pct: parseNum(daily), max_dd_pct: parseNum(dd), trailing, target_pct: parseNum(target), min_days: parseNum(days) } : {}
     const body: NewAccount = { name: name.trim(), kind, starting_balance: bal, is_prop: prop, is_demo: demo, rules, ...(kind === "mt5" ? { broker: "mt5", login: login.trim(), mt_password: password, server: server.trim(), platform } : {}) }
     setBusy(true); setError(null)
     try {

@@ -1,6 +1,7 @@
-import { fetch as streamFetch } from "expo/fetch"
-import { ApiError, apiServer, baseHeaders, request } from "./api"
+import { ApiError, request } from "./api"
 import { markOffline } from "./net"
+import { markAllStale } from "./query"
+import { readSSE } from "./sse"
 import { read, write } from "./store"
 
 // ---- the AI agent: sessions (conversations) about the member's own trading, answered on the server with tools ---------------------------------------------------------------------
@@ -22,8 +23,7 @@ export const agentApi = {
 }
 
 /** One server-sent event of an answer, passed to the matching handler. Returns the `done` event's message ids when it is that one. */
-function handle(raw: string, on: AskHandlers): { message_id: number } | null {
-  const data = raw.split("\n").filter((l) => l.startsWith("data:")).map((l) => l.slice(5).trimStart()).join("\n")
+function handle(data: string, on: AskHandlers): { message_id: number } | null {
   if (!data) return null
   let ev: Record<string, unknown>
   try { ev = JSON.parse(data) as Record<string, unknown> } catch { return null }
@@ -37,49 +37,19 @@ function handle(raw: string, on: AskHandlers): { message_id: number } | null {
 }
 
 /**
- * Ask the agent in a session. Its work arrives as it happens (each tool it calls, each table or card, then the written answer), read from the stream with expo/fetch; when this build
+ * Ask the agent in a session. Its work arrives as it happens (each tool it calls, each table or card, then the written answer), read from the stream (src/sse.ts); when this build
  * cannot read a stream, the whole reply is read at the end and its events are handled then.
  */
 export async function agentAsk(id: number, text: string, on: AskHandlers, signal?: AbortSignal): Promise<{ message_id: number } | null> {
-  const headers = { ...(await baseHeaders()), Accept: "text/event-stream", "Content-Type": "application/json" }
-  let res: Awaited<ReturnType<typeof streamFetch>>
-  try {
-    res = await streamFetch(`${apiServer()}/agents/sessions/${id}/ask`, { method: "POST", headers, body: JSON.stringify({ text }), signal })
-  } catch {
-    if (signal?.aborted) return null
-    markOffline(true)
-    throw new ApiError(0, "Can't reach TradeZournal. Check your connection.")
-  }
-  markOffline(false)
-  if (!res.ok) {
-    let msg = `Something went wrong (${res.status}).`
-    try { const j = (await res.json()) as { detail?: unknown }; if (typeof j.detail === "string") msg = j.detail } catch { /* not JSON */ }
-    throw new ApiError(res.status, msg)
-  }
   let done: { message_id: number } | null = null
-  const eat = (buf: string, final: boolean) => {
-    let at: number
-    while ((at = buf.indexOf("\n\n")) >= 0) {
-      const r = handle(buf.slice(0, at), on)
-      if (r) done = r
-      buf = buf.slice(at + 2)
-    }
-    if (final && buf.trim()) { const r = handle(buf, on); if (r) done = r; buf = "" }
-    return buf
+  try {
+    await readSSE(`/agents/sessions/${id}/ask`, { method: "POST", body: JSON.stringify({ text }), signal, whole: true }, (e) => { const r = handle(e.data, on); if (r) done = r })
+  } catch (e) {
+    if (signal?.aborted) return null
+    if (e instanceof ApiError && e.status === 0) markOffline(true)
+    throw e
   }
-  if (res.body && typeof res.body.getReader === "function") {
-    const reader = res.body.getReader()
-    const dec = new TextDecoder()
-    let buf = ""
-    for (;;) {
-      const { done: end, value } = await reader.read()
-      if (end) break
-      buf = eat(buf + dec.decode(value, { stream: true }), false)
-    }
-    eat(buf, true)
-  } else {
-    eat(await res.text(), true)
-  }
+  markAllStale()  // the session list is in a new order, and the answer may have used credits
   return done
 }
 
