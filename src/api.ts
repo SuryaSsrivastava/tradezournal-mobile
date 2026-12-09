@@ -1,3 +1,4 @@
+import * as Application from "expo-application"
 import * as Crypto from "expo-crypto"
 import * as Device from "expo-device"
 import * as Linking from "expo-linking"
@@ -149,15 +150,32 @@ async function installId(): Promise<string> {
 /** This phone's own name ("OnePlus 13"), so the account's device list and sign-in alerts say which phone it is. Plain ASCII only: a header cannot carry anything else. */
 const DEVICE_NAME = (Device.deviceName || Device.modelName || "").replace(/[^\x20-\x7e]/g, "").trim().slice(0, 60)
 
+let phone: Promise<string> | null = null
+/** Which phone this is, the same after the app is reinstalled (unlike the install id): Android's id for this app, which only a factory reset changes, or on iOS the id Apple gives the
+ * app. Only a hash leaves the phone. The server uses it to replace this phone's earlier entries after a reinstall, never to trust it; "" when the phone gives none. */
+function phoneId(): Promise<string> {
+  phone ??= (async () => {
+    try {
+      const raw = Platform.OS === "android" ? Application.getAndroidId() : Platform.OS === "ios" ? await Application.getIosIdForVendorAsync() : null
+      return raw ? await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, `tradezournal-phone:${raw}`) : ""
+    } catch { return "" }
+  })()
+  return phone
+}
+const deviceHeaders = async (): Promise<Record<string, string>> => {
+  const p = await phoneId()
+  return { "x-tz-Client": "mobile", "x-tz-Install": await installId(), ...(DEVICE_NAME ? { "x-tz-Device": DEVICE_NAME } : {}), ...(p ? { "x-tz-Phone": p } : {}) }
+}
+
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message) }
 }
 
 /** The headers every request carries (the app, this phone's id and the sign-in), for a request made outside `request` (a stream). */
-export const baseHeaders = async (): Promise<Record<string, string>> => ({ "x-tz-Client": "mobile", "x-tz-Install": await installId(), ...(DEVICE_NAME ? { "x-tz-Device": DEVICE_NAME } : {}), ...authHeader() })
+export const baseHeaders = async (): Promise<Record<string, string>> => ({ ...(await deviceHeaders()), ...authHeader() })
 
 export async function request<T>(path: string, init: RequestInit = {}, auth = true): Promise<T> {
-  const headers: Record<string, string> = { Accept: "application/json", "x-tz-Client": "mobile", "x-tz-Install": await installId(), ...(DEVICE_NAME ? { "x-tz-Device": DEVICE_NAME } : {}), ...(init.headers as Record<string, string> | undefined) }
+  const headers: Record<string, string> = { Accept: "application/json", ...(await deviceHeaders()), ...(init.headers as Record<string, string> | undefined) }
   if (init.body) headers["Content-Type"] = "application/json"
   if (auth && token) headers.Authorization = `Bearer ${token}`
   let res: Response
