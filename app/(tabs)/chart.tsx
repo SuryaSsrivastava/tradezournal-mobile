@@ -40,7 +40,7 @@ export default function Chart() {
   const quotes = useLoad(() => api.quotes())
   const alerts = useLoad(() => api.priceAlerts(), { every: 20_000 })
   const plan = useLoad(() => api.planUsage())
-  const fastOk = !!user?.is_admin || !!plan.data?.limits?.fast_timeframes  // 1m and 5m are a switch of the plan (the server refuses them otherwise)
+  const fastOk = !!plan.data?.limits?.fast_timeframes  // 1m and 5m are a switch of the plan (the server refuses them otherwise)
   const accounts = useLoad(() => api.accounts())
   const { filter, demo } = useScope()
   const open: Account[] = watchable(accounts.data?.accounts ?? []).filter((a) => accountShown(a, filter, demo))  // the same accounts as Home: demo ones only when included or picked

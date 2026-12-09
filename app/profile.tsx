@@ -1,4 +1,5 @@
 import { Ionicons } from "@expo/vector-icons"
+import { planName } from "./plans"
 import { useState } from "react"
 import { Alert, Text, View } from "react-native"
 import { useRouter } from "expo-router"
@@ -60,7 +61,7 @@ export default function Profile() {
               <Text numberOfLines={1} style={{ color: colors.text, fontSize: 20, fontWeight: "800" }}>{user?.name || "Your profile"}</Text>
               <Muted numberOfLines={1}>{user?.email}</Muted>
               <Row style={{ marginTop: 6, gap: 8 }}>
-                <View style={{ backgroundColor: `${colors.green}22`, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 }}><Text style={{ color: colors.green, fontSize: 11, fontWeight: "800", textTransform: "uppercase", letterSpacing: 0.8 }}>{user?.plan ?? "starter"}</Text></View>
+                <View style={{ backgroundColor: `${colors.green}22`, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 }}><Text style={{ color: colors.green, fontSize: 11, fontWeight: "800", textTransform: "uppercase", letterSpacing: 0.8 }}>{planName(user?.plan ?? "none")}</Text></View>
                 {user?.is_admin ? <View style={{ backgroundColor: `${colors.amber}22`, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 }}><Text style={{ color: colors.amber, fontSize: 11, fontWeight: "800", letterSpacing: 0.8 }}>ADMIN</Text></View> : null}
               </Row>
             </View>
@@ -107,7 +108,7 @@ export default function Profile() {
             </View>
           </>
         ) : null}
-        {CAN_SELL ? <View style={{ marginTop: 14 }}><Button tone="ghost" onPress={() => router.push("/plans" as never)}>{user?.plan === "starter" ? "See plans and upgrade" : "Manage my plan"}</Button></View> : null}
+        {CAN_SELL ? <View style={{ marginTop: 14 }}><Button tone="ghost" onPress={() => router.push("/plans" as never)}>{!user?.plan || user.plan === "none" ? "See plans" : "Manage my plan"}</Button></View> : null}
       </Card>
 
       <Devices />

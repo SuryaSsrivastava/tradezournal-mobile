@@ -121,7 +121,7 @@ export default function Home() {
 
       <LiveTrades accounts={chosenAccounts(list, mode, filter, demo)} />
 
-      {user?.is_admin ? <CopyCard /> : null}
+      {user?.areas?.includes("copy") ? <CopyCard /> : null}
 
       <Rise delay={120}>
         <View style={{ flexDirection: "row", gap: 8, marginBottom: 12 }}>

@@ -249,7 +249,7 @@ export default function Copy() {
   const [value, setValue] = useState("1")
   const [maxLot, setMaxLot] = useState("0.01")
 
-  if (!user?.is_admin) return <Screen padTop={false}><Empty title="Admins only" text="Copy trading is only for admins." /></Screen>
+  if (!user?.areas?.includes("copy")) return <Screen padTop={false}><Empty title="Not in your plan" text="Copy trading comes with the Copy trading and Elite plans. Add it from Plans." /></Screen>
 
   const data = ov.data
   const eng = data?.engine

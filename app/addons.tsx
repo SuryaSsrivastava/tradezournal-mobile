@@ -16,7 +16,7 @@ const KEYS: [keyof AddonPack, string, string][] = [["ai_requests", "AI credits",
 const HELD: [string, string][] = [...KEYS.map(([k, name]) => [k as string, name] as [string, string]), ["strategies", "Saved strategies"]]  // every kind of credit a member can hold
 const date = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" }) : "")
 
-/** Extra AI credits (which also pay for trade explanations) and accounts on top of the plan, bought once. Pro and Elite members only; they last as long as the plan does and are used after the plan's own allowance. */
+/** Extra AI credits (which also pay for trade explanations) and accounts on top of the plan, bought once. Elite members only; they last as long as the plan does and are used after the plan's own allowance. */
 export default function Addons() {
   usePrivacy()  // draws this screen again when amounts are hidden or shown, so no screen has to be rebuilt
   const router = useRouter()
@@ -30,7 +30,7 @@ export default function Addons() {
 
   const cur = list.data?.currency ?? "USD"
   const money = (v: number) => (cur === "INR" ? `₹${Math.round(v).toLocaleString("en-IN")}` : `$${v % 1 === 0 ? v : v.toFixed(2)}`)
-  const paidPlan = !!usage.data && usage.data.plan !== "starter" && !usage.data.lapsed
+  const paidPlan = !!usage.data && usage.data.plan === "elite" && !usage.data.lapsed && !(usage.data.products ?? []).some((p) => p.active && p.trial) // AI credits add-ons are for Elite
 
   const finish = async (label: string) => { setOrder(null); setDone(label); success(); await Promise.all([credits.refresh(), usage.refresh()]) }
 
@@ -86,8 +86,8 @@ export default function Addons() {
 
       {usage.loaded && !paidPlan ? (
         <Card style={{ borderColor: `${colors.amber}77` }}>
-          <Row><Ionicons name="lock-closed" size={20} color={colors.amber} /><Text style={{ color: colors.text, fontSize: 16, fontWeight: "800", marginLeft: 10, flex: 1 }}>Add-ons are for Pro and Elite</Text></Row>
-          <Muted style={{ marginTop: 6, marginBottom: 12 }}>Upgrade your plan first. Then you can top up when you run out, without changing plan.</Muted>
+          <Row><Ionicons name="lock-closed" size={20} color={colors.amber} /><Text style={{ color: colors.text, fontSize: 16, fontWeight: "800", marginLeft: 10, flex: 1 }}>AI credits add-ons are for Elite</Text></Row>
+          <Muted style={{ marginTop: 6, marginBottom: 12 }}>Choose Elite first. Then you can top up AI credits when you run out.</Muted>
           <Button onPress={() => router.push("/plans" as never)}>See plans</Button>
         </Card>
       ) : null}
@@ -129,7 +129,7 @@ export default function Addons() {
                   <Row key={k}><Ionicons name="add-circle" size={17} color={colors.green} /><Text style={{ color: colors.text, fontSize: 14, marginLeft: 10 }}>{(p[k] as number).toLocaleString()} {(p[k] as number) === 1 ? nameOf(k, many, one) : nameOf(k, many)}</Text></Row>
                 ))}
               </View>
-              <View style={{ marginTop: 14 }}><Button onPress={() => void buy(p)} busy={busy === p.id} disabled={!paidPlan || busy !== null}>{paidPlan ? "Buy this pack" : "Pro or Elite only"}</Button></View>
+              <View style={{ marginTop: 14 }}><Button onPress={() => void buy(p)} busy={busy === p.id} disabled={!paidPlan || busy !== null}>{paidPlan ? "Buy this pack" : "Elite only"}</Button></View>
             </Card>
           </Rise>
         )

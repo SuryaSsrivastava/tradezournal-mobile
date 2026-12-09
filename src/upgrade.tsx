@@ -7,7 +7,7 @@ import { CAN_SELL } from "./config"
 import { colors } from "./theme"
 import { Button, ErrorNote, Muted } from "./ui"
 
-/** The server says "Your Starter plan includes 1 saved strategy. Upgrade to Pro for more." when a plan limit is hit. */
+/** The server says what the member's plan includes, and what to do, when a plan limit is hit. */
 export const isPlanLimit = (m: string) => /\bplan\b.*\b(includes|does not include)\b/i.test(m)
 
 /** An error message; when it is a plan limit, a button to the plans (in builds that may sell). Store builds drop the sales sentence from the message and show no button. */
@@ -35,7 +35,7 @@ export function AllowanceBanner({ message, onClose }: { message: string; onClose
   const [u, setU] = useState<PlanUsage | null>(null)
   useEffect(() => { api.planUsage().then(setU).catch(() => {}) }, [])
   const lapsed = !!u?.lapsed || /plan has ended/i.test(message)
-  const free = u?.plan === "starter"
+  const free = u?.plan !== "elite" // only Elite has AI: anyone else is offered Elite, not an add-on
   const title = lapsed ? "Your plan has ended" : "You are out of AI credits"
   const when = !lapsed && u?.resets_on ? `Your allowance comes back on ${day(u.resets_on)}.` : ""
   const go = (path: string) => router.push(path as never)

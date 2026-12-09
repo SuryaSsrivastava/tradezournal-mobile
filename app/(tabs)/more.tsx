@@ -1,4 +1,5 @@
 import { Ionicons } from "@expo/vector-icons"
+import { planName } from "../plans"
 import { LinearGradient } from "expo-linear-gradient"
 import { useRouter } from "expo-router"
 import { Alert, Pressable, Text, View } from "react-native"
@@ -13,7 +14,7 @@ type Item = { icon: IconName; color: string; label: string; route: string; hint:
 type Group = { title: string; icon: IconName; color: string; items: Item[] }
 
 // grouped as the web's side menu is, each tool with its own colour
-const GROUPS = (admin: boolean): Group[] => [
+const GROUPS = (copy: boolean): Group[] => [
   { title: "Test your ideas", icon: "flask", color: "#a78bfa", items: [
     { icon: "rocket", color: "#f4566e", label: "Forward tests", route: "/forward-tests", hint: "Judge a strategy on the market that comes next" },
     { icon: "library", color: "#a78bfa", label: "Strategies", route: "/strategies", hint: "Saved strategies and backtest results" },
@@ -23,7 +24,7 @@ const GROUPS = (admin: boolean): Group[] => [
     { icon: "bulb", color: "#fbbf24", label: "Trading insights", route: "/insights", hint: "What your journal says about your habits" },
   ] },
   { title: "Account", icon: "person-circle", color: "#60a5fa", items: [
-    ...(admin ? [{ icon: "copy" as IconName, color: "#2dd4bf", label: "Copy trading", route: "/copy", hint: "Admin: mirror one MT5 account onto others" }] : []),
+    ...(copy ? [{ icon: "copy" as IconName, color: "#2dd4bf", label: "Copy trading", route: "/copy", hint: "Mirror one MT5 account onto others" }] : []),
     { icon: "wallet", color: "#60a5fa", label: "Accounts", route: "/accounts", hint: "Add, edit, pause or remove your trading accounts" },
     ...(CAN_SELL ? [{ icon: "sparkles" as IconName, color: "#22d38a", label: "Plans and pricing", route: "/plans", hint: "Upgrade for screenshots, live trades and more" }] : []),
     { icon: "settings", color: "#94a3b8", label: "Settings", route: "/settings", hint: "Notifications, app lock, recaps and sign out" },
@@ -57,7 +58,7 @@ export default function More() {
               <View style={{ flex: 1 }}>
                 <Text numberOfLines={1} style={{ color: colors.text, fontSize: 17, fontWeight: "700", letterSpacing: -0.3 }}>{user?.name || "Your profile"}</Text>
                 <Muted numberOfLines={1}>{user?.email}</Muted>
-                <Row style={{ marginTop: 6 }}><View style={{ backgroundColor: `${colors.green}22`, borderWidth: 1, borderColor: `${colors.green}55`, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 2 }}><Text style={{ color: colors.green, fontSize: 10, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.8 }}>{user?.plan ?? "starter"} plan</Text></View></Row>
+                <Row style={{ marginTop: 6 }}><View style={{ backgroundColor: `${colors.green}22`, borderWidth: 1, borderColor: `${colors.green}55`, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 2 }}><Text style={{ color: colors.green, fontSize: 10, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.8 }}>{planName(user?.plan ?? "none")} plan</Text></View></Row>
               </View>
             </Row>
             <Ionicons name="chevron-forward" size={18} color={colors.muted} />
@@ -65,7 +66,7 @@ export default function More() {
         </Card>
       </Pressable>
 
-      {GROUPS(!!user?.is_admin).map((g) => (
+      {GROUPS(!!user?.areas?.includes("copy")).map((g) => (
         <Card key={g.title}>
           <Heading icon={g.icon} color={g.color}>{g.title}</Heading>
           {g.items.map((it, i) => (

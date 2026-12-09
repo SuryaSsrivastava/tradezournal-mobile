@@ -9,8 +9,10 @@ import { markOffline } from "./net"
 
 // ---- types: the parts of the TradeZournal API this app reads --------------------------------------------------------------------------------------------------------------------
 
-export type User = { id: number; email: string; name: string; timezone: string; plan: string; is_admin: boolean; plan_expires_at?: string | null; has_password?: boolean; has_google?: boolean; created_at?: string | null }
-export type PlanUsage = { ai_metering?: "requests" | "credits"; credits?: Record<string, number>; plan: string; lapsed: boolean; limits: Record<string, number | null>; used: Record<string, number>; resets_on: string | null; ends_on: string | null }
+export type User = { id: number; email: string; name: string; timezone: string; plan: string; is_admin: boolean; areas?: string[]; plan_expires_at?: string | null; has_password?: boolean; has_google?: boolean; created_at?: string | null }
+export type ProductId = "copy" | "journal" | "elite"
+export type HeldProduct = { product: ProductId; label: string; accounts: number | null; trial: boolean; expires_at: string | null; active: boolean }
+export type PlanUsage = { ai_metering?: "requests" | "credits"; credits?: Record<string, number>; plan: string; lapsed: boolean; products?: HeldProduct[]; trial_open?: boolean; limits: Record<string, number | null>; used: Record<string, number>; resets_on: string | null; ends_on: string | null }
 export type Notice = { id: number; kind: string; title: string; body: string; link: string; read: boolean; created_at: string }
 /** The automatic break-even on a MetaTrader account: once a trade is `value` R (or money) in profit its stop moves to the entry, plus `offset` in price. */
 export type AutoProtect = { on: boolean; unit: "r" | "money"; value: number; offset: number }
@@ -40,12 +42,14 @@ export const isMt5 = (a: { kind: string }) => a.kind === "mt5" || a.kind === "me
 
 export type NewAccount = { name: string; kind: "manual" | "mt5"; starting_balance: number; is_prop: boolean; is_demo?: boolean; rules?: PropRules; broker?: "mt5"; login?: string; mt_password?: string; server?: string; platform?: "mt4" | "mt5" }
 export type PlanInfo = { label: string; tagline: string; strategies: number | null; forward_tests: number | null; replay_sessions: number | null; ai_requests: number | null; connected_accounts: number | null; replay_screenshots: boolean; live_positions: boolean; premium_models: boolean; support: string }
-export type Pricing = { currency: "USD" | "INR"; tiers: Record<string, { monthly: number; yearly: number; list: number }>; offer: { label: string; ends_at: string | null } | null }
-export type SubscriptionInfo = { id: number; plan: string; period: "monthly" | "yearly"; currency: string; amount: number; status: string; next_charge_at: string | null; access_until: string | null; cancel_requested: boolean; failed_count: number; last_error: string; last_payment_at: string | null }
+export type PriceTier = { accounts: number; monthly: number; yearly: number; list?: number; billed_yearly?: number }
+export type ProductPrice = { label: string; tagline: string; tiers?: PriceTier[]; monthly?: number; yearly?: number; list?: number; billed_yearly?: number; accounts?: number | null; ai_credits?: number | null }
+export type Pricing = { currency: "USD" | "INR"; products: Partial<Record<ProductId, ProductPrice>>; trial_days?: number; offer: { label: string; ends_at: string | null } | null }
+export type SubscriptionInfo = { id: number; plan: ProductId; label?: string; accounts?: number | null; period: "monthly" | "yearly"; currency: string; amount: number; status: string; next_charge_at: string | null; access_until: string | null; cancel_requested: boolean; failed_count: number; last_error: string; last_payment_at: string | null }
 export type AddonPack = { id: string; label: string; price: number; ai_requests: number; connected_accounts: number }
 export type AddonList = { currency: "USD" | "INR"; packs: AddonPack[]; valid_days: number; paid_only: boolean }
 export type CreditRow = { left: number; expires_at: string | null }
-export type PlanCoupon = { ok: boolean; error?: string; label?: string; code?: string; currency?: "USD" | "INR"; tiers?: Record<string, { monthly: number; yearly: number; billed_yearly: number }> }
+export type PlanCoupon = { ok: boolean; error?: string; label?: string; code?: string; currency?: "USD" | "INR"; products?: Partial<Record<ProductId, ProductPrice>> }
 export type AddonOrder = { id: number; status: string; label: string }
 export type BrokerLink = { id: number; broker: "dhan" | "fyers" | "angel"; label: string; name: string; status: "active" | "error"; error: string; alias: string; balance: number | null; needs_login?: boolean }
 export type Holding = { symbol: string; name: string; exchange: string; qty: number; avg: number; ltp: number | null; invested: number; value: number | null; pnl: number | null; pnl_pct: number | null; day_pnl: number | null; link_id: number; broker: string; broker_label: string; account: string }
@@ -319,10 +323,11 @@ export const api = {
   replayShotImage: (id: number) => request<{ image: string }>(`/replay/screenshots/${id}/image`),
   plans: () => request<Record<string, PlanInfo>>("/plans", {}, false),
   pricing: () => request<Pricing>("/plans/pricing", {}, false),
-  subscription: () => request<{ subscription: SubscriptionInfo | null }>("/plans/subscription"),
-  subscribe: (plan: string, period: "monthly" | "yearly", coupon = "") => request<{ subscription: SubscriptionInfo; checkout: { subscription_session_id: string; mode: string } }>("/plans/subscribe", { method: "POST", body: JSON.stringify({ plan, period, coupon }) }),
-  refreshSubscription: () => request<{ subscription: SubscriptionInfo | null }>("/plans/subscription/refresh", { method: "POST" }),
-  cancelSubscription: () => request<{ subscription: SubscriptionInfo | null }>("/plans/subscription/cancel", { method: "POST" }),
+  subscription: () => request<{ subscription: SubscriptionInfo | null; subscriptions?: SubscriptionInfo[] }>("/plans/subscription"),
+  subscribe: (plan: ProductId, period: "monthly" | "yearly", coupon = "", accounts: number | null = null) => request<{ subscription: SubscriptionInfo; checkout: { subscription_session_id: string; mode: string } }>("/plans/subscribe", { method: "POST", body: JSON.stringify({ plan, period, coupon, accounts }) }),
+  refreshSubscription: () => request<{ subscription: SubscriptionInfo | null; subscriptions?: SubscriptionInfo[] }>("/plans/subscription/refresh", { method: "POST" }),
+  cancelSubscription: (plan: ProductId) => request<{ subscription: SubscriptionInfo | null }>("/plans/subscription/cancel", { method: "POST", body: JSON.stringify({ plan }) }),
+  startTrial: (product: ProductId) => request<{ plan: string }>("/plans/trial", { method: "POST", body: JSON.stringify({ product }) }),
   addons: () => request<AddonList>("/plans/addons", {}, false),
   addonCredits: () => request<{ credits: Record<string, CreditRow> }>("/plans/addons/credits"),
   checkPlanCoupon: (code: string) => request<PlanCoupon>("/plans/coupons/plans", { method: "POST", body: JSON.stringify({ code }) }),
