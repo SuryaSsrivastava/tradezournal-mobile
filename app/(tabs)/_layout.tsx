@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons"
 import * as Notifications from "expo-notifications"
 import { Tabs } from "expo-router"
 import { useEffect, useState } from "react"
-import { AppState, type ColorValue } from "react-native"
+import { Alert, AppState, Linking, type ColorValue } from "react-native"
 import { api } from "../../src/api"
 import { registerForPush } from "../../src/push"
 import { useT } from "../../src/i18n"
@@ -29,7 +29,16 @@ export default function TabsLayout() {
 
   // turn push on for this phone unless the member switched it off in Settings
   useEffect(() => {
-    api.prefs().then((p) => { if (p.push !== false) void registerForPush() }).catch(() => {})
+    api.prefs().then(async (p) => {
+      if (p.push === false) return
+      const r = await registerForPush()
+      if (!r.ok && !/simulator|Expo Go/.test(r.message)) {  // say why instead of failing quietly: a phone that never registers gets no notifications at all
+        Alert.alert("Notifications are not reaching this phone", r.message, [
+          { text: "Later", style: "cancel" },
+          { text: "Open settings", onPress: () => { void Linking.openSettings() } },
+        ])
+      }
+    }).catch(() => {})
   }, [])
 
   return (
