@@ -20,6 +20,7 @@ import { colors, radius, themed } from "../../src/theme"
 import { TradeCard } from "../../src/traderow"
 import { Button, Card, Empty, ErrorNote, Label, ListScreen, Loading, Muted, Pill, Row, tone } from "../../src/ui"
 import { usePrivacy } from "../../src/privacy"
+import { PlanGate } from "../../src/planlock"
 
 const usd = (n: number) => money(n, "USD", true)
 type Tab = "overview" | "trades" | "calendar"
@@ -30,7 +31,7 @@ const FILTERS: [Filter, string][] = [["all", "All"], ["wins", "Wins"], ["losses"
 const keep = (f: Filter, t: JournalTrade) => f === "all" || (f === "wins" ? pnlOf(t) > 0 : f === "losses" ? pnlOf(t) < 0 : t.side.toLowerCase() === f)
 const big = { fontSize: 19, fontWeight: "800" } as const
 
-export default function Journal() {
+function JournalScreen() {
   usePrivacy()  // draws this screen again when amounts are hidden or shown, so no screen has to be rebuilt
   const router = useRouter()
   const [tab, setTab] = useState<Tab>("overview")
@@ -315,3 +316,8 @@ const TradeItem = memo(function TradeItem({ t, shots, n, peek, onPeeked, onOpen,
     </SwipeRow>
   )
 })
+
+/** Only for members whose plan includes it; the others are asked to check their plan. */
+export default function Journal() {
+  return <PlanGate area="journal"><JournalScreen /></PlanGate>
+}

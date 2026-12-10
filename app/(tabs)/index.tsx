@@ -25,11 +25,12 @@ import { useTheme } from "../../src/themeprovider"
 import { Brand, Card, Label, Loading, Muted, Row, Screen, tone } from "../../src/ui"
 import { usePrivacy } from "../../src/privacy"
 import { refreshUnread, useUnread } from "../../src/unread"
+import { PlanLockCard, useCan } from "../../src/planlock"
 
 type IconName = React.ComponentProps<typeof Ionicons>["name"]
 const usdSigned = (n: number) => money(n, "USD", true)
 
-export default function Home() {
+function FullHome() {
   usePrivacy()  // draws this screen again when amounts are hidden or shown, so no screen has to be rebuilt
   const { user } = useAuth()
   const router = useRouter()
@@ -219,3 +220,35 @@ function Quick({ icon, color, label, onPress }: { icon: IconName; color: string;
     </View>
   )
 }
+
+/** Home: the journal's day for members whose plan includes it; for the others (Copy trading alone, or no plan) their copy links and accounts, and a word about the journal. */
+export default function Home() {
+  const can = useCan()
+  return can("journal") ? <FullHome /> : <LiteHome />
+}
+
+function LiteHome() {
+  const { user } = useAuth()
+  const router = useRouter()
+  const can = useCan()
+  const accounts = useLoad(() => api.accounts(), { every: 60_000, cache: "accounts" })
+  const list = accounts.data?.accounts ?? []
+  return (
+    <Screen refreshing={accounts.refreshing} onRefresh={() => void accounts.refresh()}>
+      <Rise><Brand /></Rise>
+      <Rise delay={40}><Text style={{ color: colors.text, fontSize: 22, fontWeight: "800", marginTop: 4 }}>Hi{user?.name ? `, ${user.name.split(" ")[0]}` : ""}</Text></Rise>
+      {can("copy") ? <Rise delay={80}><CopyCard /></Rise> : null}
+      {can("accounts") ? (
+        <Rise delay={120}>
+          <Press onPress={() => router.push("/accounts" as never)}>
+            <Card>
+              <Row><IconChip icon="wallet" color={colors.blue} size={34} /><View style={{ marginLeft: 12, flex: 1 }}><Text style={{ color: colors.text, fontSize: 15, fontWeight: "800" }}>Your accounts</Text><Muted>{list.length ? `${list.length} connected · ${list.filter((a) => a.status !== "paused").length} running` : "Connect a MetaTrader account to start"}</Muted></View><Ionicons name="chevron-forward" size={18} color={colors.muted} /></Row>
+            </Card>
+          </Press>
+        </Rise>
+      ) : null}
+      <Rise delay={160}><PlanLockCard area="journal" /></Rise>
+    </Screen>
+  )
+}
+

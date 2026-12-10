@@ -11,8 +11,9 @@ import { colors, radius } from "../../src/theme"
 import { Button, Card, ErrorNote, Field, Label, Row, Screen } from "../../src/ui"
 import { ChecklistTicks, checksOf } from "../../src/checklist"
 import { useLoad } from "../../src/hooks"
+import { PlanGate } from "../../src/planlock"
 
-export default function NewTrade() {
+function NewTradeScreen() {
   const router = useRouter()
   const [f, setF] = useState({ symbol: "", entry: "", exit: "", qty: "", risk: "", setup: "", note: "", emotions: "", tags: "" })
   const [side, setSide] = useState<"Long" | "Short">("Long")
@@ -131,4 +132,9 @@ export default function NewTrade() {
       <View style={{ height: 6 }} />
     </Screen>
   )
+}
+
+/** Only for members whose plan includes it; the others are asked to check their plan. */
+export default function NewTrade() {
+  return <PlanGate area="journal"><NewTradeScreen /></PlanGate>
 }

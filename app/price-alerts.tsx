@@ -9,10 +9,11 @@ import { Press, Rise, tick } from "../src/fx"
 import { useLoad } from "../src/hooks"
 import { colors } from "../src/theme"
 import { Button, Card, Empty, ErrorNote, Field, Label, Loading, Muted, Pill, Row, Screen } from "../src/ui"
+import { PlanGate } from "../src/planlock"
 
 const guess = (q: MarketQuote | undefined) => (q?.price != null ? String(q.price) : "")
 
-export default function PriceAlerts() {
+function PriceAlertsScreen() {
   const router = useRouter()
   const quotes = useLoad(() => api.quotes(), { every: 20_000, key: "quotes" })
   const alerts = useLoad(() => api.priceAlerts(), { every: 30_000, key: "priceAlerts" })
@@ -123,4 +124,9 @@ export default function PriceAlerts() {
       ) : null}
     </Screen>
   )
+}
+
+/** Only for members whose plan includes it; the others are asked to check their plan. */
+export default function PriceAlerts() {
+  return <PlanGate area="alerts"><PriceAlertsScreen /></PlanGate>
 }

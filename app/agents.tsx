@@ -6,6 +6,7 @@ import { ago } from "../src/format"
 import { useLoad } from "../src/hooks"
 import { colors } from "../src/theme"
 import { Button, Card, Empty, ErrorNote, Label, Loading, Muted, Pill, Row, Screen, Title } from "../src/ui"
+import { PlanGate } from "../src/planlock"
 
 const STARTERS = [
   "What costs me the most money?",
@@ -15,7 +16,7 @@ const STARTERS = [
 ]
 
 /** The AI agent: past conversations, and a new question. */
-export default function Agents() {
+function AgentsScreen() {
   const router = useRouter()
   const list = useLoad(() => agentApi.sessions(), { cache: "agentSessions" })
   const rows = list.data ?? []
@@ -52,4 +53,9 @@ export default function Agents() {
       )}
     </Screen>
   )
+}
+
+/** Only for members whose plan includes it; the others are asked to check their plan. */
+export default function Agents() {
+  return <PlanGate area="ai"><AgentsScreen /></PlanGate>
 }

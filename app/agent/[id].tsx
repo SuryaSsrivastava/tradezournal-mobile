@@ -11,11 +11,12 @@ import { useDictation } from "../../src/dictate"
 import { Ambient } from "../../src/fx"
 import { colors, radius } from "../../src/theme"
 import { ErrorNote, Loading, Muted, Pill } from "../../src/ui"
+import { PlanGate } from "../../src/planlock"
 
 type Live = { steps: AgentStep[]; blocks: AgentBlock[]; answer: string; error: string | null }
 
 /** One conversation with the AI agent about the member's trading. `id` is a session, or "new"; `q` is a question to ask (asked at once in a new conversation, put in the box in an old one); `trade` remembers this conversation for that trade. */
-export default function AgentChat() {
+function AgentChatScreen() {
   const p = useLocalSearchParams<{ id: string; q?: string; trade?: string }>()
   const insets = useSafeAreaInsets()
   const tradeId = p.trade ? Number(p.trade) : null
@@ -176,4 +177,9 @@ function Reply({ text, blocks, error }: { text: string; blocks: AgentBlock[]; er
       {blocks.map((b, i) => <AgentBlockView key={i} b={b} />)}
     </View>
   )
+}
+
+/** Only for members whose plan includes it; the others are asked to check their plan. */
+export default function AgentChat() {
+  return <PlanGate area="ai"><AgentChatScreen /></PlanGate>
 }

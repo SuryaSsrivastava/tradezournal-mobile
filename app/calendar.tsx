@@ -7,6 +7,7 @@ import { useLoad } from "../src/hooks"
 import { read, write } from "../src/store"
 import { colors, impactColor } from "../src/theme"
 import { Card, Empty, ErrorNote, Label, Loading, Muted, Pill, Row, Screen, Title } from "../src/ui"
+import { PlanGate } from "../src/planlock"
 
 const IMPORTANCE = [["high", "High impact"], ["medium", "Medium+"], ["low", "All"]] as const
 const CURRENCIES = ["USD", "EUR", "GBP", "JPY", "AUD", "NZD", "CAD", "CHF", "CNY"]
@@ -14,7 +15,7 @@ const LEADS = [5, 15, 30, 60]
 const pretty = (series: string) => { const t = series.replace(/[-_]+/g, " ").trim(); return t ? t[0].toUpperCase() + t.slice(1) : series }
 const REGIONS = [["US", "US"], ["EU", "Euro"], ["GB", "UK"], ["JP", "Japan"], ["AU", "Aus"], ["CA", "Canada"], ["CH", "Swiss"], ["NZ", "NZ"], ["CN", "China"], ["IN", "India"]] as const
 
-export default function Calendar() {
+function CalendarScreen() {
   const [importance, setImportance] = useState<string>("high")
   const [regions, setRegions] = useState<string[]>(["US"]) // US to start; tap others to add them
   const events = useLoad(() => api.calendar(importance, regions), { every: 60_000, deps: [importance, regions.join(",")] })
@@ -146,4 +147,9 @@ function Figure({ label, value, up, bold }: { label: string; value: string; up?:
       </Row>
     </View>
   )
+}
+
+/** Only for members whose plan includes it; the others are asked to check their plan. */
+export default function Calendar() {
+  return <PlanGate area="calendar"><CalendarScreen /></PlanGate>
 }

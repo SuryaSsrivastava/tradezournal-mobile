@@ -8,12 +8,13 @@ import { pct, quote } from "../../../src/format"
 import { useLoad } from "../../../src/hooks"
 import { colors } from "../../../src/theme"
 import { Card, ErrorNote, Label, Loading, Muted, Pill, Row, Screen, Title, tone } from "../../../src/ui"
+import { PlanGate } from "../../../src/planlock"
 
 const CUR: Record<string, string> = { nse: "INR", us: "USD", crypto: "USD", forex: "" }
 const RANGES: [string, number][] = [["1M", 21], ["6M", 126], ["1Y", 252], ["5Y", 1260], ["All", 0]]
 const num = (n: number | null | undefined, d = 2) => (n == null ? "-" : n.toLocaleString(undefined, { maximumFractionDigits: d }))
 
-export default function Asset() {
+function AssetScreen() {
   const { market, symbol } = useLocalSearchParams<{ market: string; symbol: string }>()
   const [range, setRange] = useState("1Y")
   const a = useLoad(() => api.asset(market, symbol), { deps: [market, symbol] })
@@ -81,4 +82,9 @@ export default function Asset() {
       ) : null}
     </Screen>
   )
+}
+
+/** Only for members whose plan includes it; the others are asked to check their plan. */
+export default function Asset() {
+  return <PlanGate area="invest"><AssetScreen /></PlanGate>
 }

@@ -9,12 +9,13 @@ import { useLoad } from "../src/hooks"
 import { inScope, ScopeBar, useScope } from "../src/scope"
 import { colors, themed } from "../src/theme"
 import { Card, Empty, ErrorNote, Label, Loading, Muted, Row, Screen } from "../src/ui"
+import { PlanGate } from "../src/planlock"
 
 type IconName = React.ComponentProps<typeof Ionicons>["name"]
 const TONE = themed(() => ({ good: colors.green, bad: colors.red, info: colors.amber }))
 
 /** Findings from the journal in plain words, each with the money it is worth. Follows the account chosen at the top. */
-export default function Insights() {
+function InsightsScreen() {
   const trades = useLoad(() => api.journalTrades(1000), { cache: "trades1000" })
   const accounts = useLoad(() => api.accounts(), { cache: "accounts" })
   const { mode, filter, demo } = useScope()
@@ -72,4 +73,9 @@ function InsightCard({ i, delay }: { i: ReturnType<typeof insights>[number]; del
       </Row>
     </Card>
   )
+}
+
+/** Only for members whose plan includes it; the others are asked to check their plan. */
+export default function Insights() {
+  return <PlanGate area="journal"><InsightsScreen /></PlanGate>
 }

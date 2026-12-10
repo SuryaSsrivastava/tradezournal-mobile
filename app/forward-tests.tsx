@@ -5,8 +5,9 @@ import { ago } from "../src/format"
 import { useLoad } from "../src/hooks"
 import { colors } from "../src/theme"
 import { Card, Empty, ErrorNote, Loading, Muted, Row, Screen, tone } from "../src/ui"
+import { PlanGate } from "../src/planlock"
 
-export default function ForwardTests() {
+function ForwardTestsScreen() {
   const router = useRouter()
   const tests = useLoad(() => api.forwardTests(), { every: 120_000 })
   const list = tests.data ?? []
@@ -31,4 +32,9 @@ export default function ForwardTests() {
       ))}
     </Screen>
   )
+}
+
+/** Only for members whose plan includes it; the others are asked to check their plan. */
+export default function ForwardTests() {
+  return <PlanGate area="strategy"><ForwardTestsScreen /></PlanGate>
 }

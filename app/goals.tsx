@@ -6,6 +6,7 @@ import { Rise } from "../src/fx"
 import { useLoad } from "../src/hooks"
 import { colors, radius } from "../src/theme"
 import { Button, Card, ErrorNote, Field, Label, Loading, Muted, Pill, Row, Screen, Title } from "../src/ui"
+import { PlanGate } from "../src/planlock"
 
 type Draft = Record<keyof Goals, string>
 const LIMITS: { key: keyof Goals; label: string; hint: string; whole?: boolean }[] = [
@@ -21,7 +22,7 @@ const GOALS: { key: keyof Goals; label: string; hint: string }[] = [
 const KEYS = [...LIMITS, ...GOALS].map((f) => f.key)
 const toDraft = (g?: Partial<Goals> | null): Draft => Object.fromEntries(KEYS.map((k) => [k, g?.[k] != null ? String(g[k]) : ""])) as Draft
 
-export default function GoalsScreen() {
+function GoalsScreenScreen() {
   const rules = useLoad(() => api.rules(), { key: "rules" })
   const accounts = useLoad(() => api.accounts(), { cache: "accounts" })
   const list = accounts.data?.accounts ?? []
@@ -175,4 +176,9 @@ export default function GoalsScreen() {
       )}
     </Screen>
   )
+}
+
+/** Only for members whose plan includes it; the others are asked to check their plan. */
+export default function GoalsScreen() {
+  return <PlanGate area="journal"><GoalsScreenScreen /></PlanGate>
 }

@@ -10,6 +10,7 @@ import { success } from "../../src/delight"
 import { money, price } from "../../src/format"
 import { useActive, useLoad } from "../../src/hooks"
 import { watchable } from "../../src/live"
+import { useCan } from "../../src/planlock"
 import { colors } from "../../src/theme"
 import { Button, Card, ErrorNote, Field, Muted, Pill, Row, Screen } from "../../src/ui"
 import { usePrivacy } from "../../src/privacy"
@@ -77,7 +78,8 @@ export default function Chart() {
   const accounts = useLoad(() => api.accounts(), { cache: "accounts" })
   const { filter, demo } = useScope()
   const open: Account[] = watchable(accounts.data?.accounts ?? []).filter((a) => accountShown(a, filter, demo))  // the same accounts as Home: demo ones only when included or picked
-  const live = useLiveOn(open, symbol)
+  const can = useCan()
+  const live = useLiveOn(can("journal") ? open : [], symbol)  // open trades on the chart are live trades: a plan without them (Copy trading alone) asks for none
 
   const all = feed.candles
   const last = all.length ? all[all.length - 1].close : null

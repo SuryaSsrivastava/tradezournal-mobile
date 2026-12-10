@@ -8,10 +8,11 @@ import { useLoad } from "../src/hooks"
 import { streaks } from "../src/journal"
 import { colors } from "../src/theme"
 import { Card, ErrorNote, Label, Loading, Muted, Row, Screen } from "../src/ui"
+import { PlanGate } from "../src/planlock"
 
 type IconName = React.ComponentProps<typeof Ionicons>["name"]
 
-export default function Badges() {
+function BadgesScreen() {
   const trades = useLoad(() => api.journalTrades(1000), { cache: "trades1000" })
   const t = trades.data ?? []
   const g = greenStreak(t)
@@ -68,4 +69,9 @@ export default function Badges() {
       )}
     </Screen>
   )
+}
+
+/** Only for members whose plan includes it; the others are asked to check their plan. */
+export default function Badges() {
+  return <PlanGate area="journal"><BadgesScreen /></PlanGate>
 }

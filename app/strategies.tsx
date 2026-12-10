@@ -5,9 +5,10 @@ import { useLoad } from "../src/hooks"
 import { ago, sgn } from "../src/format"
 import { colors } from "../src/theme"
 import { Card, Empty, ErrorNote, Loading, Muted, Row, Screen, Title, tone } from "../src/ui"
+import { PlanGate } from "../src/planlock"
 
 
-export default function Strategies() {
+function StrategiesScreen() {
   const router = useRouter()
   const list = useLoad(() => api.strategies(), { key: "strategies30" })
   const rows = list.data ?? []
@@ -36,4 +37,9 @@ function StrategyCard({ r, onPress }: { r: StrategyRow; onPress: () => void }) {
       </Card>
     </Pressable>
   )
+}
+
+/** Only for members whose plan includes it; the others are asked to check their plan. */
+export default function Strategies() {
+  return <PlanGate area="strategy"><StrategiesScreen /></PlanGate>
 }

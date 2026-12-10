@@ -8,24 +8,25 @@ import { CAN_SELL } from "../../src/config"
 import { Heading, IconChip } from "../../src/fx"
 import { colors } from "../../src/theme"
 import { Button, Card, Muted, Row, Screen } from "../../src/ui"
+import { type Area, useCan } from "../../src/planlock"
 
 type IconName = React.ComponentProps<typeof Ionicons>["name"]
-type Item = { icon: IconName; color: string; label: string; route: string; hint: string }
+type Item = { icon: IconName; color: string; label: string; route: string; hint: string; area?: Area }
 type Group = { title: string; icon: IconName; color: string; items: Item[] }
 
 // grouped as the web's side menu is, each tool with its own colour
-const GROUPS = (copy: boolean): Group[] => [
+const GROUPS: Group[] = [
   { title: "Test your ideas", icon: "flask", color: "#a78bfa", items: [
-    { icon: "rocket", color: "#f4566e", label: "Forward tests", route: "/forward-tests", hint: "Judge a strategy on the market that comes next" },
-    { icon: "library", color: "#a78bfa", label: "Strategies", route: "/strategies", hint: "Saved strategies and backtest results" },
+    { icon: "rocket", color: "#f4566e", label: "Forward tests", route: "/forward-tests", area: "strategy", hint: "Judge a strategy on the market that comes next" },
+    { icon: "library", color: "#a78bfa", label: "Strategies", route: "/strategies", area: "strategy", hint: "Saved strategies and backtest results" },
   ] },
   { title: "Know yourself", icon: "bulb", color: "#fbbf24", items: [
-    { icon: "sparkles", color: "#22d38a", label: "AI agent", route: "/agents", hint: "Ask about your trading and get answers from your own journal" },
-    { icon: "bulb", color: "#fbbf24", label: "Trading insights", route: "/insights", hint: "What your journal says about your habits" },
+    { icon: "sparkles", color: "#22d38a", label: "AI agent", route: "/agents", area: "ai", hint: "Ask about your trading and get answers from your own journal" },
+    { icon: "bulb", color: "#fbbf24", label: "Trading insights", route: "/insights", area: "journal", hint: "What your journal says about your habits" },
   ] },
   { title: "Account", icon: "person-circle", color: "#60a5fa", items: [
-    { icon: "copy" as IconName, color: "#2dd4bf", label: "Copy trading", route: "/copy", hint: copy ? "Mirror one MT5 account onto others" : "Copy trades between your accounts · in Copy trading and Elite" },
-    { icon: "wallet", color: "#60a5fa", label: "Accounts", route: "/accounts", hint: "Add, edit, pause or remove your trading accounts" },
+    { icon: "copy" as IconName, color: "#2dd4bf", label: "Copy trading", route: "/copy", hint: "Mirror one MT5 account onto others", area: "copy" },
+    { icon: "wallet", color: "#60a5fa", label: "Accounts", route: "/accounts", area: "accounts", hint: "Add, edit, pause or remove your trading accounts" },
     ...(CAN_SELL ? [{ icon: "sparkles" as IconName, color: "#22d38a", label: "Plans and pricing", route: "/plans", hint: "Upgrade for screenshots, live trades and more" }] : []),
     { icon: "settings", color: "#94a3b8", label: "Settings", route: "/settings", hint: "Notifications, app lock, recaps and sign out" },
   ] },
@@ -33,6 +34,7 @@ const GROUPS = (copy: boolean): Group[] => [
 
 export default function More() {
   const { user, signOut } = useAuth()
+  const can = useCan()
   const router = useRouter()
   const initials = (user?.name || user?.email || "?").split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("")
 
@@ -66,7 +68,7 @@ export default function More() {
         </Card>
       </Pressable>
 
-      {GROUPS(!!user?.areas?.includes("copy")).map((g) => (
+      {GROUPS.map((g) => (
         <Card key={g.title}>
           <Heading icon={g.icon} color={g.color}>{g.title}</Heading>
           {g.items.map((it, i) => (
@@ -76,7 +78,7 @@ export default function More() {
                 <Text style={{ color: colors.text, fontSize: 14.5, fontWeight: "600" }}>{it.label}</Text>
                 <Muted style={{ fontSize: 12, lineHeight: 17 }}>{it.hint}</Muted>
               </View>
-              <Ionicons name="chevron-forward" size={17} color={colors.muted} />
+              {it.area && !can(it.area) ? <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><Ionicons name="lock-closed" size={13} color={colors.amber} /><Text style={{ color: colors.amber, fontSize: 11, fontWeight: "700" }}>Plan</Text></View> : <Ionicons name="chevron-forward" size={17} color={colors.muted} />}
             </Pressable>
           ))}
         </Card>

@@ -7,9 +7,10 @@ import { dayLabel, sgn } from "../../src/format"
 import { useLoad } from "../../src/hooks"
 import { colors } from "../../src/theme"
 import { Card, Empty, ErrorNote, Label, Loading, Muted, Row, Screen, Title, tone } from "../../src/ui"
+import { PlanGate } from "../../src/planlock"
 
 
-export default function StrategyDetail() {
+function StrategyDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const all = useLoad(() => api.strategies(60), { key: "strategies60" })
   const row = all.data?.find((r) => r.s.id === Number(id)) ?? null
@@ -68,4 +69,9 @@ function TradeRow({ t }: { t: BacktestTrade }) {
       </Row>
     </Card>
   )
+}
+
+/** Only for members whose plan includes it; the others are asked to check their plan. */
+export default function StrategyDetail() {
+  return <PlanGate area="strategy"><StrategyDetailScreen /></PlanGate>
 }

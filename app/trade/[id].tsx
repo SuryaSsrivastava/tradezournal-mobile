@@ -18,6 +18,7 @@ import { ExitReason } from "../../src/exit-reason"
 import { rememberTradeSession, tradeSession } from "../../src/agent"
 import { ChecklistTicks, checksOf } from "../../src/checklist"
 import { VoiceJournal } from "../../src/voicejournal"
+import { PlanGate } from "../../src/planlock"
 
 /** One trade, from the server. Null when it is not (or no longer) the member's. A server older than the one-trade route answers 405: the journal is loaded and the trade found in it. */
 async function loadTrade(id: number): Promise<JournalTrade | null> {
@@ -34,7 +35,7 @@ const heldTrade = (id: number): JournalTrade | null => {
   return null
 }
 
-export default function TradeDetail() {
+function TradeDetailScreen() {
   usePrivacy()  // draws this screen again when amounts are hidden or shown, so no screen has to be rebuilt
   const { id } = useLocalSearchParams<{ id: string }>()
   const router = useRouter()
@@ -161,4 +162,9 @@ export default function TradeDetail() {
       </View>
     </Screen>
   )
+}
+
+/** Only for members whose plan includes it; the others are asked to check their plan. */
+export default function TradeDetail() {
+  return <PlanGate area="journal"><TradeDetailScreen /></PlanGate>
 }

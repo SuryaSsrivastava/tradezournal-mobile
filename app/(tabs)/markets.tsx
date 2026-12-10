@@ -20,6 +20,7 @@ import { useHint } from "../../src/swipehint"
 import { showToast } from "../../src/toast"
 import { PortfolioView } from "../../src/portfolio"
 import { Button, Card, Empty, ErrorNote, Label, ListScreen, Loading, Muted, Pill, Row, Title, tone } from "../../src/ui"
+import { PlanGate } from "../../src/planlock"
 
 const MARKETS: [Market, string, string][] = [["nse", "m_nse", "INR"], ["us", "m_us", "USD"], ["crypto", "m_crypto", "USD"], ["forex", "m_forex", ""]]  // the middle one is the key of its translated name
 const SORTS: [string, string, { field: string; dir: "asc" | "desc" }][] = [
@@ -43,7 +44,7 @@ function useKept<T>(key: string, init: T) {
 }
 
 /** The Screener and the Portfolio share this tab: a switch at the top of each. The Screener's Watchlist button opens the portfolio's watchlist. */
-export default function Markets() {
+function MarketsScreen() {
   const t = useT()
   const { user } = useAuth()
   if (keptFor !== user?.id) { for (const k of Object.keys(kept)) delete kept[k]; keptFor = user?.id }  // another member never sees the last one's conversation
@@ -520,3 +521,8 @@ const AssetRow = memo(function AssetRow({ r, cur, saved, peek, onPeeked, onSave,
     <SwipeRow peek={peek} onPeeked={onPeeked} right={{ label: saved ? t("wl_off") : t("wl_short"), icon: saved ? "bookmark" : "bookmark-outline", color: saved ? colors.red : colors.amber, run: () => onSave(r) }}>{body}</SwipeRow>
   ) : body
 })
+
+/** Only for members whose plan includes it; the others are asked to check their plan. */
+export default function Markets() {
+  return <PlanGate area="invest"><MarketsScreen /></PlanGate>
+}

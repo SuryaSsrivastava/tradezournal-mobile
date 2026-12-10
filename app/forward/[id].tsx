@@ -6,8 +6,9 @@ import { ago, price } from "../../src/format"
 import { useLoad } from "../../src/hooks"
 import { colors } from "../../src/theme"
 import { Button, Card, Empty, ErrorNote, Label, Loading, Muted, Row, Screen, Title, tone } from "../../src/ui"
+import { PlanGate } from "../../src/planlock"
 
-export default function ForwardDetail() {
+function ForwardDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const f = useLoad(() => api.forwardTest(Number(id)), { every: 60_000, deps: [id] })
   const d = f.data
@@ -83,4 +84,9 @@ function Trade({ t }: { t: ForwardTrade }) {
       <Muted style={{ marginTop: 2 }}>Opened {ago(t.entry_at)}</Muted>
     </Card>
   )
+}
+
+/** Only for members whose plan includes it; the others are asked to check their plan. */
+export default function ForwardDetail() {
+  return <PlanGate area="strategy"><ForwardDetailScreen /></PlanGate>
 }

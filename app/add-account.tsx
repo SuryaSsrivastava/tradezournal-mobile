@@ -9,10 +9,11 @@ import { PlanNote } from "../src/upgrade"
 import { colors } from "../src/theme"
 import { Button, Card, ErrorNote, Field, Label, Muted, Pill, Row, Screen } from "../src/ui"
 import { parseNum } from "../src/format"
+import { PlanGate } from "../src/planlock"
 
 
 /** Add a trading account: a manual journal account (free, no connection) or a MetaTrader account that connects with a read-only investor password. */
-export default function AddAccount() {
+function AddAccountScreen() {
   const router = useRouter()
   const { setMode, setFilter } = useScope()
   const [kind, setKind] = useState<"manual" | "mt5">("manual")
@@ -136,4 +137,9 @@ export default function AddAccount() {
       <Button onPress={submit} busy={busy}>{kind === "manual" ? "Add account" : "Connect account"}</Button>
     </Screen>
   )
+}
+
+/** Only for members whose plan includes it; the others are asked to check their plan. */
+export default function AddAccount() {
+  return <PlanGate area="accounts"><AddAccountScreen /></PlanGate>
 }

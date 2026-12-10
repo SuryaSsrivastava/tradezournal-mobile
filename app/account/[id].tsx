@@ -9,11 +9,12 @@ import { useScope } from "../../src/scope"
 import { colors } from "../../src/theme"
 import { Button, Card, ErrorNote, Field, Label, Loading, Muted, Row, Screen } from "../../src/ui"
 import { parseNum } from "../../src/format"
+import { PlanGate } from "../../src/planlock"
 
 const str = (n?: number | null) => (n == null ? "" : String(n))
 
 /** Edit one account: name, starting balance, prop-firm limits; pause or resume it; remove it. */
-export default function EditAccount() {
+function EditAccountScreen() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const router = useRouter()
   const { filter, setFilter } = useScope()
@@ -207,4 +208,9 @@ export default function EditAccount() {
       </View>
     </Screen>
   )
+}
+
+/** Only for members whose plan includes it; the others are asked to check their plan. */
+export default function EditAccount() {
+  return <PlanGate area="accounts"><EditAccountScreen /></PlanGate>
 }

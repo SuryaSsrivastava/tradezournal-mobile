@@ -15,9 +15,10 @@ import { colors, radius } from "../src/theme"
 import { PlanNote } from "../src/upgrade"
 import { Empty, ErrorNote, Label, Loading, Muted, Row, Screen, Title, tone } from "../src/ui"
 import { usePrivacy } from "../src/privacy"
+import { PlanGate } from "../src/planlock"
 
 /** The live open trades of every connected MetaTrader account, one drop-down section per account: a tap opens it. The first one starts open. */
-export default function Positions() {
+function PositionsScreen() {
   usePrivacy()  // draws this screen again when amounts are hidden or shown, so no screen has to be rebuilt
   const accounts = useLoad(() => api.accounts(), { cache: "accounts" })
   const usable: Account[] = (accounts.data?.accounts ?? []).filter((a) => isMt5(a) || a.kind === "webhook")
@@ -154,3 +155,8 @@ function PositionCard({ p, history, currency, protect }: { p: LivePosition; hist
 const Cell = ({ label, value }: { label: string; value: string }) => (
   <View style={{ flex: 1 }}><Label>{label}</Label><Text numberOfLines={1} style={{ color: colors.text, fontSize: 13, fontWeight: "700" }}>{value}</Text></View>
 )
+
+/** Only for members whose plan includes it; the others are asked to check their plan. */
+export default function Positions() {
+  return <PlanGate area="journal"><PositionsScreen /></PlanGate>
+}
