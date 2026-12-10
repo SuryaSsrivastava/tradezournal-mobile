@@ -15,10 +15,11 @@ import { Button, Card, ErrorNote, Field, Label, Loading, Muted, Pill, Row, Scree
 import { usePrivacy } from "../src/privacy"
 import { listPrice, shortDate } from "../src/format"
 
+/** `includes` here is only for a server from before /plans/pricing sent each plan's bullets (the server words them, with the premium models Elite offers now). */
 const PRODUCTS: { id: ProductId; name: string; color: string; includes: string[] }[] = [
   { id: "copy", name: "Copy trading", color: colors.blue, includes: ["Copy trades between your accounts, instantly", "Lot sizing, stops and targets copied"] },
   { id: "journal", name: "Journaling", color: colors.green, includes: ["Every trade journaled automatically", "Dashboard, analytics and live trades", "Notes, price alerts, calendar, leaderboard"] },
-  { id: "elite", name: "Elite", color: colors.amber, includes: ["Everything in Copy trading and Journaling", "AI agents and AI trade reviews", "Premium AI models: Claude Opus, Claude Fable, GPT-6.1 and more", "Strategy lab, backtesting and replay", "Investments and news alerts"] },
+  { id: "elite", name: "Elite", color: colors.amber, includes: ["Everything in Copy trading and Journaling", "AI agents and AI trade reviews", "Premium AI models", "Strategy lab, backtesting and replay", "Investments and news alerts"] },
 ]
 export const planName = (plan: string) => (plan === "none" ? "No plan" : plan.split("+").map((p) => PRODUCTS.find((x) => x.id === p)?.name ?? p).join(" + "))
 
@@ -190,15 +191,15 @@ export default function Plans() {
                   </Row>
                   <Muted style={{ marginTop: 6 }}>{yearly ? `Billed ${money(perMonth * 12)} yearly${usual ? `, instead of ${money(usual * 12)}` : ""}${gst}` : `Billed monthly${gst}`}</Muted>
                   <View style={{ marginTop: 12, gap: 7 }}>
-                    {t.id === "elite" ? <Feature text={`${live.accounts ?? "Unlimited"} connected accounts · ${live.ai_credits ?? "Unlimited"} AI credits a month`} /> : chosen ? <Feature text={`${chosen.accounts} connected accounts`} /> : null}
-                    {t.includes.map((x) => <Feature key={x} text={x} />)}
+                    {t.id === "elite" ? <Feature text={`${chosen?.accounts ?? live.accounts ?? "Unlimited"} connected accounts · ${live.ai_credits ?? "Unlimited"} AI credits a month`} /> : chosen ? <Feature text={`${chosen.accounts} connected accounts`} /> : null}
+                    {(live?.includes?.length ? live.includes : t.includes).map((x) => <Feature key={x} text={x} />)}
                   </View>
                   <View style={{ marginTop: 14, gap: 8 }}>
-                    {mine && !mine.trial ? <Button disabled>Your plan</Button>
+                    {mine && !mine.trial ? <Button disabled>{`Your plan${mine.accounts ? ` (${mine.accounts} accounts)` : ""}`}</Button>
                       : covered ? <Button disabled>Included in your Elite plan</Button>
                       : <>
                           {usage.data?.trial_open && days ? <Button onPress={() => void trial(t.id)} busy={busy === `trial:${t.id}`} disabled={busy !== null}>{`Try free for ${days} days`}</Button> : null}
-                          <Button tone={usage.data?.trial_open ? "ghost" : "primary"} onPress={() => void subscribe(t.id, t.id === "elite" ? null : chosen?.accounts ?? null)} busy={busy === t.id} disabled={busy !== null}>{mine?.trial ? `Keep ${t.name}: subscribe` : `Subscribe to ${t.name}`}</Button>
+                          <Button tone={usage.data?.trial_open ? "ghost" : "primary"} onPress={() => void subscribe(t.id, live.tiers ? chosen?.accounts ?? null : null)} busy={busy === t.id} disabled={busy !== null}>{mine?.trial ? `Keep ${t.name}: subscribe` : `Subscribe to ${t.name}`}</Button>
                         </>}
                   </View>
                 </Card>

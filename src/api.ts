@@ -48,7 +48,7 @@ export const isMt5 = (a: { kind: string }) => a.kind === "mt5" || a.kind === "me
 
 export type NewAccount = { name: string; kind: "manual" | "mt5"; starting_balance: number; is_prop: boolean; is_demo?: boolean; rules?: PropRules; broker?: "mt5"; login?: string; mt_password?: string; server?: string; platform?: "mt4" | "mt5" }
 export type PriceTier = { accounts: number; monthly: number; yearly: number; list?: number; billed_yearly?: number }
-export type ProductPrice = { label: string; tagline: string; tiers?: PriceTier[]; monthly?: number; yearly?: number; list?: number; billed_yearly?: number; accounts?: number | null; ai_credits?: number | null }
+export type ProductPrice = { label: string; tagline: string; tiers?: PriceTier[]; monthly?: number; yearly?: number; list?: number; billed_yearly?: number; accounts?: number | null; ai_credits?: number | null; includes?: string[] }  // includes: the plan's bullets, worded once on the server (shared with the website)
 export type Pricing = { currency: "USD" | "INR"; products: Partial<Record<ProductId, ProductPrice>>; trial_days?: number; offer: { label: string; ends_at: string | null } | null }
 export type SubscriptionInfo = { id: number; plan: CheckoutPlan; label?: string; accounts?: number | null; period: "monthly" | "yearly"; currency: string; amount: number; status: string; next_charge_at: string | null; access_until: string | null; cancel_requested: boolean; failed_count: number; last_error: string; last_payment_at: string | null }
 export type AddonPack = { id: string; label: string; price: number; ai_requests: number; connected_accounts: number }
