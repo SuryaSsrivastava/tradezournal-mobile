@@ -1,9 +1,10 @@
 import { Ionicons } from "@expo/vector-icons"
 import { useRouter } from "expo-router"
+import { LinearGradient } from "expo-linear-gradient"
 import * as WebBrowser from "expo-web-browser"
 import { useEffect, useState } from "react"
 import { Alert, AppState, Text, View } from "react-native"
-import { api, apiServer, type PlanCoupon, type ProductId, type SubscriptionInfo } from "../src/api"
+import { api, apiServer, type CheckoutPlan, type PlanCoupon, type Pricing, type ProductId, type SubscriptionInfo } from "../src/api"
 import { CAN_SELL } from "../src/config"
 import { CheckMark, Confetti, Pop, success } from "../src/delight"
 import { Press, Rise } from "../src/fx"
@@ -17,7 +18,7 @@ import { listPrice, shortDate } from "../src/format"
 const PRODUCTS: { id: ProductId; name: string; color: string; includes: string[] }[] = [
   { id: "copy", name: "Copy trading", color: colors.blue, includes: ["Copy trades between your accounts, instantly", "Lot sizing, stops and targets copied"] },
   { id: "journal", name: "Journaling", color: colors.green, includes: ["Every trade journaled automatically", "Dashboard, analytics and live trades", "Notes, price alerts, calendar, leaderboard"] },
-  { id: "elite", name: "Elite", color: colors.amber, includes: ["Everything in Copy trading and Journaling", "AI agents and AI trade reviews", "Strategy lab, backtesting and replay", "Investments and news alerts"] },
+  { id: "elite", name: "Elite", color: colors.amber, includes: ["Everything in Copy trading and Journaling", "AI agents and AI trade reviews", "Premium AI models: Claude Opus, Claude Fable, GPT-6.1 and more", "Strategy lab, backtesting and replay", "Investments and news alerts"] },
 ]
 export const planName = (plan: string) => (plan === "none" ? "No plan" : plan.split("+").map((p) => PRODUCTS.find((x) => x.id === p)?.name ?? p).join(" + "))
 
@@ -65,7 +66,7 @@ export default function Plans() {
     return () => listener.remove()
   }, [waiting]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const subscribe = async (plan: ProductId, accounts: number | null) => {
+  const subscribe = async (plan: CheckoutPlan, accounts: number | null) => {
     setBusy(plan); setError(null); setPaid(false)
     try {
       const r = await api.subscribe(plan, yearly ? "yearly" : "monthly", coupon?.code ?? "", accounts)
@@ -204,10 +205,67 @@ export default function Plans() {
               </Rise>
             )
           })}
+          {price.data ? <Bundle pricing={price.data} coupon={coupon} yearly={yearly} held={held} busy={busy} onBuy={(n) => void subscribe("copy+journal", n)} money={money} /> : null}
           <Muted style={{ textAlign: "center", marginTop: 2, marginBottom: 8 }}>Copy trading and Journaling can be held together: their accounts add up. {cur === "INR" ? "Prices in rupees (₹), with UPI AutoPay." : "Prices in US dollars."} Subscriptions renew automatically until you cancel, here, any time.</Muted>
         </>
       )}
     </Screen>
+  )
+}
+
+/** Copy trading and Journaling in one go: one size for both, the two prices added up, one checkout and one renewal, as on the website. Hidden with Elite or when one of the two is
+ * already paid for. */
+function Bundle({ pricing, coupon, yearly, held, busy, onBuy, money }: { pricing: Pricing; coupon: PlanCoupon | null; yearly: boolean; held: { product: string; trial?: boolean }[]; busy: string | null; onBuy: (accounts: number) => void; money: (v: number) => string }) {
+  const [pick, setPick] = useState<number | null>(null)
+  const ct = pricing.products?.copy?.tiers ?? [], jt = pricing.products?.journal?.tiers ?? []
+  const sizes = ct.map((t) => t.accounts).filter((n) => jt.some((t) => t.accounts === n))
+  const n = pick !== null && sizes.includes(pick) ? pick : sizes[0]
+  const paid = (id: string) => held.some((p) => p.product === id && !p.trial)
+  if (n === undefined || paid("elite") || paid("copy") || paid("journal")) return null
+  const at = (rows: typeof ct, cut?: typeof ct) => {
+    const r = rows.find((t) => t.accounts === n), q = cut?.find((t) => t.accounts === n)
+    const base = r ? (yearly ? r.yearly ?? 0 : r.monthly ?? 0) : 0
+    return { base, price: q ? (yearly ? q.yearly ?? base : q.monthly ?? base) : base, list: r?.list ?? 0 }
+  }
+  const c = at(ct, coupon?.products?.copy?.tiers), j = at(jt, coupon?.products?.journal?.tiers)
+  const total = Math.round((c.price + j.price) * 100) / 100, base = c.base + j.base
+  const usual = coupon ? (total < base ? base : null) : pricing.offer && c.list && j.list && c.list + j.list > total ? c.list + j.list : null
+  const off = usual ? Math.round((1 - total / usual) * 100) : 0
+  return (
+    <Rise delay={260}>
+      <LinearGradient colors={[colors.blue, colors.green]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ borderRadius: 22, padding: 1.5, marginBottom: 12 }}>
+        <View style={{ backgroundColor: colors.card, borderRadius: 21, padding: 18 }}>
+          <Row style={{ gap: 8 }}>
+            <View style={{ width: 36, height: 36, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: `${colors.blue}22` }}><Ionicons name="copy" size={18} color={colors.blue} /></View>
+            <Ionicons name="add" size={16} color={colors.muted} />
+            <View style={{ width: 36, height: 36, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: `${colors.green}22` }}><Ionicons name="flash" size={18} color={colors.green} /></View>
+            <View style={{ marginLeft: 4, borderWidth: 1, borderColor: colors.border, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 }}><Text style={{ color: colors.muted, fontSize: 10, fontWeight: "800", letterSpacing: 0.8 }}>BOTH IN ONE</Text></View>
+          </Row>
+          <Text style={{ color: colors.text, fontSize: 20, fontWeight: "800", marginTop: 12 }}>Copy trading + Journaling</Text>
+          <Muted style={{ marginTop: 2 }}>One subscription, one payment {yearly ? "a year" : "a month"}, both plans at the same size.</Muted>
+          {sizes.length > 1 ? <Row style={{ flexWrap: "wrap", gap: 6, marginTop: 10 }}>{sizes.map((z) => <Pill key={z} active={n === z} onPress={() => setPick(z)}>{`${z} accounts each`}</Pill>)}</Row> : null}
+          <Row style={{ alignItems: "flex-end", marginTop: 10 }}>
+            {usual ? <Text style={{ color: colors.muted, fontSize: 15, marginRight: 8, marginBottom: 6, textDecorationLine: "line-through" }}>{money(usual)}</Text> : null}
+            <Text style={{ color: colors.text, fontSize: 34, fontWeight: "900", letterSpacing: -1 }}>{money(total)}</Text>
+            <Text style={{ color: colors.muted, fontSize: 14, marginLeft: 4, marginBottom: 6 }}>/ month</Text>
+            {off > 0 ? <View style={{ backgroundColor: colors.amber, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, marginLeft: 10, marginBottom: 7 }}><Text style={{ color: "#1a1203", fontSize: 10.5, fontWeight: "900" }}>{off}% OFF</Text></View> : null}
+          </Row>
+          <Row style={{ gap: 6, marginTop: 8, flexWrap: "wrap" }}>
+            <View style={{ backgroundColor: `${colors.blue}1f`, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 }}><Text style={{ color: colors.blue, fontSize: 12, fontWeight: "700" }}>Copy trading {money(c.price)}</Text></View>
+            <View style={{ backgroundColor: `${colors.green}1f`, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 }}><Text style={{ color: colors.green, fontSize: 12, fontWeight: "700" }}>Journaling {money(j.price)}</Text></View>
+          </Row>
+          <Muted style={{ marginTop: 8 }}>{yearly ? `Billed ${money(total * 12)} yearly` : `${n * 2} connected accounts in all: ${n} for copying, ${n} journaled`}{pricing.currency === "INR" ? " · GST included" : ""}</Muted>
+          <View style={{ marginTop: 14 }}>
+            <Press onPress={() => { if (busy === null) onBuy(n) }}>
+              <LinearGradient colors={[colors.blue, colors.green]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ borderRadius: 999, paddingVertical: 13, alignItems: "center", opacity: busy !== null ? 0.6 : 1 }}>
+                <Text style={{ color: "#05130c", fontSize: 15, fontWeight: "900" }}>{busy === "copy+journal" ? "Opening the payment page…" : `Get both · ${money(total)}/mo`}</Text>
+              </LinearGradient>
+            </Press>
+          </View>
+          <Muted style={{ marginTop: 8, textAlign: "center", fontSize: 12 }}>One checkout. Renews automatically; cancel any time here.</Muted>
+        </View>
+      </LinearGradient>
+    </Rise>
   )
 }
 
