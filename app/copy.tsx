@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons"
 import { useEffect, useMemo, useState, type ComponentProps, type ReactNode } from "react"
 import { Alert, Pressable, ScrollView, Switch, Text, View } from "react-native"
+import { useRouter } from "expo-router"
 import { api, type CopyEvent, type CopyLink, type CopyOverview, type CopyPatch } from "../src/api"
 import { useAuth } from "../src/auth"
 import { Pulse } from "../src/fx"
@@ -259,7 +260,7 @@ export default function Copy() {
   const [value, setValue] = useState("1")
   const [maxLot, setMaxLot] = useState("0.01")
 
-  if (!user?.areas?.includes("copy")) return <Screen padTop={false}><Empty title="Not in your plan" text="Copy trading comes with the Copy trading and Elite plans. Add it from Plans." /></Screen>
+  if (!user?.areas?.includes("copy")) return <CopyLocked />
 
   const data = ov.data
   const eng = data?.engine
@@ -402,6 +403,22 @@ export default function Copy() {
       {links.length > linksShown ? <View style={{ marginBottom: 12 }}><Button tone="ghost" onPress={() => setLinksShown(linksShown + 5)}>Show more links ({links.length - linksShown} left)</Button></View> : null}
 
       <Activity events={events} links={links} />
+    </Screen>
+  )
+}
+
+/** Copy trading for a member whose plans do not include it: what it does, and the way to it. */
+function CopyLocked() {
+  const router = useRouter()
+  return (
+    <Screen padTop={false}>
+      <Card style={{ borderColor: "#2dd4bf66" }}>
+        <Ionicons name="copy" size={28} color="#2dd4bf" />
+        <Text style={{ color: colors.text, fontSize: 20, fontWeight: "800", marginTop: 10 }}>Copy trading</Text>
+        <Muted style={{ marginTop: 6 }}>Pick a master account and your other MetaTrader 5 accounts copy its trades in moments, each at its own size, with stops and targets copied and closes following the master.</Muted>
+        <Muted style={{ marginTop: 8 }}>It comes with the Copy trading plan and with Elite.</Muted>
+        <View style={{ marginTop: 14 }}><Button onPress={() => router.push("/plans" as never)}>See plans</Button></View>
+      </Card>
     </Screen>
   )
 }

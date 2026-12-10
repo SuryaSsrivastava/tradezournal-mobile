@@ -24,7 +24,7 @@ const GROUPS = (copy: boolean): Group[] => [
     { icon: "bulb", color: "#fbbf24", label: "Trading insights", route: "/insights", hint: "What your journal says about your habits" },
   ] },
   { title: "Account", icon: "person-circle", color: "#60a5fa", items: [
-    ...(copy ? [{ icon: "copy" as IconName, color: "#2dd4bf", label: "Copy trading", route: "/copy", hint: "Mirror one MT5 account onto others" }] : []),
+    { icon: "copy" as IconName, color: "#2dd4bf", label: "Copy trading", route: "/copy", hint: copy ? "Mirror one MT5 account onto others" : "Copy trades between your accounts · in Copy trading and Elite" },
     { icon: "wallet", color: "#60a5fa", label: "Accounts", route: "/accounts", hint: "Add, edit, pause or remove your trading accounts" },
     ...(CAN_SELL ? [{ icon: "sparkles" as IconName, color: "#22d38a", label: "Plans and pricing", route: "/plans", hint: "Upgrade for screenshots, live trades and more" }] : []),
     { icon: "settings", color: "#94a3b8", label: "Settings", route: "/settings", hint: "Notifications, app lock, recaps and sign out" },
