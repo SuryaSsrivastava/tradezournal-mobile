@@ -12,6 +12,7 @@ import { useLoad } from "../src/hooks"
 import { colors } from "../src/theme"
 import { Button, Card, ErrorNote, Field, Label, Loading, Muted, Row, Screen } from "../src/ui"
 import { shortDate } from "../src/format"
+import { RefundLink } from "../src/withdrawal"
 
 const NAMES: Record<string, string> = { strategies: "Saved strategies", forward_tests: "Forward tests", replay_sessions: "Replay sessions", ai_requests: "AI credits", connected_accounts: "Connected accounts" }
 const initials = (s: string) => s.split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("") || "?"
@@ -109,6 +110,7 @@ export default function Profile() {
           </>
         ) : null}
         {CAN_SELL ? <View style={{ marginTop: 14 }}><Button tone="ghost" onPress={() => router.push("/plans" as never)}>{!user?.plan || user.plan === "none" ? "See plans" : "Manage my plan"}</Button></View> : null}
+        {CAN_SELL ? <Muted style={{ marginTop: 12, textAlign: "center" }}><RefundLink /></Muted> : null}
       </Card>
 
       <Devices />

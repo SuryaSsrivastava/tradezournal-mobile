@@ -11,6 +11,7 @@ import { useLoad } from "../src/hooks"
 import { colors } from "../src/theme"
 import { Button, Card, ErrorNote, Label, Loading, Muted, Row, Screen } from "../src/ui"
 import { usePrivacy } from "../src/privacy"
+import { RefundLink, useWithdrawal, WithdrawalBox } from "../src/withdrawal"
 import { listPrice, shortDate } from "../src/format"
 
 const KEYS: [keyof AddonPack, string, string][] = [["ai_requests", "AI credits", "AI credit"], ["connected_accounts", "Connected accounts", "Connected account"]]
@@ -27,6 +28,7 @@ export default function Addons() {
   const [error, setError] = useState<string | null>(null)
   const [order, setOrder] = useState<number | null>(null)  // a payment page is open for this order
   const [done, setDone] = useState<string | null>(null)
+  const withdrawal = useWithdrawal(CAN_SELL, "above the packs") // the EU/EEA/UK right-of-withdrawal box (shown only to a buyer who must tick it)
 
   const cur = list.data?.currency ?? "USD"
   const money = (v: number) => listPrice(v, cur)
@@ -55,14 +57,17 @@ export default function Addons() {
   }, [order]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const buy = async (p: AddonPack) => {
+    const consent = withdrawal.consent()
+    if (consent === null) return // the box must be ticked first (it says so)
     setBusy(p.id); setError(null); setDone(null)
     try {
-      const r = await api.buyAddon(p.id)
+      const r = await api.buyAddon(p.id, consent)
       if (r.status === "paid") { await finish(r.order.label); return }  // a 100% coupon: nothing to pay
       if (!r.checkout) throw new Error("The payment page could not be opened. Please try again.")
       setOrder(r.order.id)
       await WebBrowser.openBrowserAsync(`${apiServer()}/plans/pay?t=payment&s=${encodeURIComponent(r.checkout.payment_session_id)}&m=${encodeURIComponent(r.checkout.mode)}`)
     } catch (e) {
+      if (await withdrawal.recheck(e, consent)) return // refused for the box (needed after all, or its wording changed): it asks again
       setError(e instanceof Error ? e.message : "Could not start the payment.")
     } finally {
       setBusy(null)
@@ -115,6 +120,7 @@ export default function Addons() {
         </Card>
       ) : null}
 
+      {paidPlan ? <WithdrawalBox w={withdrawal} kind="addon" /> : null}
       <Label>Packs</Label>
       {!list.loaded ? <Loading /> : (list.data?.packs.length ?? 0) === 0 ? <Muted>No packs are on sale right now.</Muted> : list.data!.packs.map((p, i) => {
         return (
@@ -134,7 +140,7 @@ export default function Addons() {
           </Rise>
         )
       })}
-      <Muted style={{ textAlign: "center", marginBottom: 8 }}>One-time payment, no renewal. Credits last as long as your plan does{list.data ? ` (or ${list.data.valid_days} days if your plan has no end date)` : ""}, and are used after your plan's own allowance. {cur === "INR" ? "Prices in rupees (₹). " : ""}Payments are handled securely by Cashfree.</Muted>
+      <Muted style={{ textAlign: "center", marginBottom: 8 }}>One-time payment, no renewal. Credits last as long as your plan does{list.data ? ` (or ${list.data.valid_days} days if your plan has no end date)` : ""}, and are used after your plan's own allowance. {cur === "INR" ? "Prices in rupees (₹). " : ""}Payments are handled securely by Cashfree. <RefundLink /></Muted>
     </Screen>
   )
 }

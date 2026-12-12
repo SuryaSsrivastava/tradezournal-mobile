@@ -12,7 +12,7 @@ import { parseNum } from "../src/format"
 import { PlanGate } from "../src/planlock"
 
 
-/** Add a trading account: a manual journal account (free, no connection) or a MetaTrader account that connects with a read-only investor password. */
+/** Add a trading account: a manual journal account (no connection, not counted against the plan's connected accounts) or a MetaTrader account that connects with a read-only investor password. */
 function AddAccountScreen() {
   const router = useRouter()
   const { setMode, setFilter } = useScope()
@@ -73,7 +73,7 @@ function AddAccountScreen() {
             <Pill active={kind === "manual"} onPress={() => setKind("manual")}>Manual journal</Pill>
             <Pill active={kind === "mt5"} onPress={() => setKind("mt5")} color={colors.blue}>MetaTrader (automatic)</Pill>
           </View>
-          <Muted>{kind === "manual" ? "No connection. You log your trades by hand or import a file. Free, and you can still track a prop firm's limits." : "Connects to your MetaTrader 4 or 5 account with its read-only investor password. Your trades arrive on their own. Counts against your plan's connected accounts."}</Muted>
+          <Muted>{kind === "manual" ? "No connection. You log your trades by hand or import a file. It does not count against your plan's connected accounts, and you can still track a prop firm's limits." : "Connects to your MetaTrader 4 or 5 account with its read-only investor password. Your trades arrive on their own. Counts against your plan's connected accounts."}</Muted>
         </Card>
       </Rise>
 

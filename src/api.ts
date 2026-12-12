@@ -49,6 +49,11 @@ export const isMt5 = (a: { kind: string }) => a.kind === "mt5" || a.kind === "me
 export type NewAccount = { name: string; kind: "manual" | "mt5"; starting_balance: number; is_prop: boolean; is_demo?: boolean; rules?: PropRules; broker?: "mt5"; login?: string; mt_password?: string; server?: string; platform?: "mt4" | "mt5" }
 export type PriceTier = { accounts: number; monthly: number; yearly: number; list?: number; billed_yearly?: number }
 export type ProductPrice = { label: string; tagline: string; tiers?: PriceTier[]; monthly?: number; yearly?: number; list?: number; billed_yearly?: number; accounts?: number | null; ai_credits?: number | null; includes?: string[] }  // includes: the plan's bullets, worded once on the server (shared with the website)
+/** GET /plans/checkout-terms: whether the EU/EEA/UK right-of-withdrawal box must be ticked, and its exact wording for a plan and for an add-on pack (as on the website). */
+export type CheckoutTerms = { required: boolean; country: string | null; version: string; texts: { plan: string; addon: string } }
+/** The box ticked at this version of the wording, or nothing when the buyer is not asked. Sent as withdrawal_consent + consent_version, exactly as the website sends it. */
+export type WithdrawalConsent = { version: string } | undefined
+const consentBody = (c: WithdrawalConsent) => (c ? { withdrawal_consent: true, consent_version: c.version } : {})
 export type Pricing = { currency: "USD" | "INR"; products: Partial<Record<ProductId, ProductPrice>>; trial_days?: number; offer: { label: string; ends_at: string | null } | null }
 export type SubscriptionInfo = { id: number; plan: CheckoutPlan; label?: string; accounts?: number | null; period: "monthly" | "yearly"; currency: string; amount: number; status: string; next_charge_at: string | null; access_until: string | null; cancel_requested: boolean; failed_count: number; last_error: string; last_payment_at: string | null }
 export type AddonPack = { id: string; label: string; price: number; ai_requests: number; connected_accounts: number }
@@ -362,14 +367,16 @@ export const api = {
   replayShotImage: (id: number) => request<{ image: string }>(`/replay/screenshots/${id}/image`),
   pricing: () => request<Pricing>("/plans/pricing", {}, false),
   subscription: () => request<{ subscription: SubscriptionInfo | null; subscriptions?: SubscriptionInfo[] }>("/plans/subscription"),
-  subscribe: (plan: CheckoutPlan, period: "monthly" | "yearly", coupon = "", accounts: number | null = null) => request<{ subscription: SubscriptionInfo; checkout: { subscription_session_id: string; mode: string } }>("/plans/subscribe", { method: "POST", body: JSON.stringify({ plan, period, coupon, accounts }) }),
+  subscribe: (plan: CheckoutPlan, period: "monthly" | "yearly", coupon = "", accounts: number | null = null, consent?: WithdrawalConsent) => request<{ subscription: SubscriptionInfo; checkout: { subscription_session_id: string; mode: string } }>("/plans/subscribe", { method: "POST", body: JSON.stringify({ plan, period, coupon, accounts, ...consentBody(consent) }) }),
+  /** Whether this buyer must tick the EU/EEA/UK right-of-withdrawal box at checkout, and its wording (the server's app/services/withdrawal.py). */
+  checkoutTerms: () => request<CheckoutTerms>("/plans/checkout-terms"),
   refreshSubscription: () => request<{ subscription: SubscriptionInfo | null; subscriptions?: SubscriptionInfo[] }>("/plans/subscription/refresh", { method: "POST" }),
   cancelSubscription: (plan: CheckoutPlan) => request<{ subscription: SubscriptionInfo | null }>("/plans/subscription/cancel", { method: "POST", body: JSON.stringify({ plan }) }),
   startTrial: (product: ProductId) => request<{ plan: string }>("/plans/trial", { method: "POST", body: JSON.stringify({ product }) }),
   addons: () => request<AddonList>("/plans/addons", {}, false),
   addonCredits: () => request<{ credits: Record<string, CreditRow> }>("/plans/addons/credits"),
   checkPlanCoupon: (code: string) => request<PlanCoupon>("/plans/coupons/plans", { method: "POST", body: JSON.stringify({ code }) }),
-  buyAddon: (packId: string) => request<{ status: "paid" | "pending"; checkout: { payment_session_id: string; mode: string } | null; order: AddonOrder }>("/plans/addons/checkout", { method: "POST", body: JSON.stringify({ pack_id: packId }) }),
+  buyAddon: (packId: string, consent?: WithdrawalConsent) => request<{ status: "paid" | "pending"; checkout: { payment_session_id: string; mode: string } | null; order: AddonOrder }>("/plans/addons/checkout", { method: "POST", body: JSON.stringify({ pack_id: packId, ...consentBody(consent) }) }),
   refreshOrder: (id: number) => request<AddonOrder>(`/plans/addons/orders/${id}/refresh`, { method: "POST" }),
   deleteAccount: (confirmEmail: string) => request<void>("/auth/me", { method: "DELETE", body: JSON.stringify({ confirm_email: confirmEmail.trim() }) }),
   priceAlerts: () => request<{ items: PriceAlert[]; max_open: number }>("/notifications/price-alerts"),

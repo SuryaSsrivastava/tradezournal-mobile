@@ -13,6 +13,7 @@ import { OfferTile } from "../src/offer"
 import { colors } from "../src/theme"
 import { Button, Card, ErrorNote, Field, Label, Loading, Muted, Pill, Row, Screen } from "../src/ui"
 import { usePrivacy } from "../src/privacy"
+import { RefundLink, useWithdrawal, WithdrawalBox } from "../src/withdrawal"
 import { listPrice, shortDate } from "../src/format"
 
 /** `includes` here is only for a server from before /plans/pricing sent each plan's bullets (the server words them, with the premium models Elite offers now). */
@@ -39,6 +40,7 @@ export default function Plans() {
   const [code, setCode] = useState("")
   const [coupon, setCoupon] = useState<PlanCoupon | null>(null)
   const [couponNote, setCouponNote] = useState<string | null>(null)
+  const withdrawal = useWithdrawal(CAN_SELL, "above the plans") // the EU/EEA/UK right-of-withdrawal box (shown only to a buyer who must tick it)
 
   const current = usage.data?.plan ?? "none"
   const held = (usage.data?.products ?? []).filter((p) => p.active)
@@ -68,12 +70,15 @@ export default function Plans() {
   }, [waiting]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const subscribe = async (plan: CheckoutPlan, accounts: number | null) => {
+    const consent = withdrawal.consent()
+    if (consent === null) return // the box must be ticked first (it says so)
     setBusy(plan); setError(null); setPaid(false)
     try {
-      const r = await api.subscribe(plan, yearly ? "yearly" : "monthly", coupon?.code ?? "", accounts)
+      const r = await api.subscribe(plan, yearly ? "yearly" : "monthly", coupon?.code ?? "", accounts, consent)
       setWaiting(true)
       await WebBrowser.openBrowserAsync(`${apiServer()}/plans/pay?s=${encodeURIComponent(r.checkout.subscription_session_id)}&m=${encodeURIComponent(r.checkout.mode)}`)
     } catch (e) {
+      if (await withdrawal.recheck(e, consent)) return // refused for the box (needed after all, or its wording changed): it asks again
       setError(e instanceof Error ? e.message : "Could not open the payment page.")
     } finally {
       setBusy(null)
@@ -124,6 +129,7 @@ export default function Plans() {
               {!s.cancel_requested ? <View style={{ marginTop: 8 }}><Button tone="ghost" onPress={() => stop(s)} busy={busy === `cancel:${s.plan}`}>{`Cancel ${s.label ?? planName(s.plan)}`}</Button></View> : null}
             </View>
           ))}
+          <Muted style={{ marginTop: 12 }}><RefundLink /></Muted>
         </Card>
       </Rise>
 
@@ -157,6 +163,7 @@ export default function Plans() {
 
       {!price.loaded ? <Loading /> : (
         <>
+          <WithdrawalBox w={withdrawal} kind="plan" />
           <Row style={{ justifyContent: "center", marginTop: 4, marginBottom: 6 }}>
             <Pill active={!yearly} onPress={() => setYearly(false)}>Monthly</Pill>
             <Pill active={yearly} onPress={() => setYearly(true)}>Yearly · save about 20%</Pill>
@@ -207,7 +214,7 @@ export default function Plans() {
             )
           })}
           {price.data ? <Bundle pricing={price.data} coupon={coupon} yearly={yearly} held={held} busy={busy} onBuy={(n) => void subscribe("copy+journal", n)} money={money} /> : null}
-          <Muted style={{ textAlign: "center", marginTop: 2, marginBottom: 8 }}>Copy trading and Journaling can be held together: their accounts add up. {cur === "INR" ? "Prices in rupees (₹), with UPI AutoPay." : "Prices in US dollars."} Subscriptions renew automatically until you cancel, here, any time.</Muted>
+          <Muted style={{ textAlign: "center", marginTop: 2, marginBottom: 8 }}>Copy trading and Journaling can be held together: their accounts add up. {cur === "INR" ? "Prices in rupees (₹), with UPI AutoPay." : "Prices in US dollars."} Subscriptions renew automatically until you cancel, here, any time. <RefundLink /></Muted>
         </>
       )}
     </Screen>
@@ -263,7 +270,7 @@ function Bundle({ pricing, coupon, yearly, held, busy, onBuy, money }: { pricing
               </LinearGradient>
             </Press>
           </View>
-          <Muted style={{ marginTop: 8, textAlign: "center", fontSize: 12 }}>One checkout. Renews automatically; cancel any time here.</Muted>
+          <Muted style={{ marginTop: 8, textAlign: "center", fontSize: 12 }}>One checkout. Renews automatically; cancel any time here. <RefundLink /></Muted>
         </View>
       </LinearGradient>
     </Rise>
